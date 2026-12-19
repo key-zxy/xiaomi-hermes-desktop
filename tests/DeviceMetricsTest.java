@@ -17,13 +17,17 @@ public final class DeviceMetricsTest {
   check(DeviceMetrics.processShare(2,1000,1,2000,4)==-1&&DeviceMetrics.processShare(1,2000,2,2000,4)==-1,"reject reset and zero intervals");
   check(DeviceMetrics.processShare(-1,-1,10,1200,4)==-1&&DeviceMetrics.processShare(10,1200,10,2200,4)==0,"first sample and true idle");
   check("1.00 GHz".equals(DeviceMetrics.frequency("1000000"))&&DeviceMetrics.frequency("0")==null&&DeviceMetrics.frequency("x")==null,"frequency is separate from CPU utilization");
-  DeviceSnapshot s=DeviceSnapshot.parse("LX04M1 580 702 57300\n",580);
-  check(s!=null&&s.uptime==580&&s.cpuTenths==702&&s.cpuMilliC==57300,"ordinary collector snapshot");
-  check(DeviceSnapshot.parse("LX04M1 580 702 57300",620)!=null&&DeviceSnapshot.parse("LX04M1 580 702 57300",621)==null,"freshness boundary");
-  check(DeviceSnapshot.parse("LX04M1 583 0 -20000",580)!=null&&DeviceSnapshot.parse("LX04M1 584 0 -20000",580)==null,"future tolerance and cold bounds");
-  check(DeviceSnapshot.parse("LX04M1 580 1001 57300",580)==null&&DeviceSnapshot.parse("LX04M1 580 1000 125001",580)==null,"reject invalid measurements");
-  check(DeviceSnapshot.parse("LX04M1 580 702 57300\nsecond",580)==null&&DeviceSnapshot.parse("LX04M1 580  702 57300",580)==null,"single exact protocol line");
-  check(DeviceSnapshot.parse("LX04M1 580 702 57300",32)==null&&DeviceSnapshot.parse(null,580)==null,"reject old monotonic session and missing sample");
+  String good="LX04R1\ncpu 10 0 10 70 10 0 0 0\nmtktscpu\n57300\n";
+  RootMetrics.Reading first=RootMetrics.parse(good,1000);
+  RootMetrics.Reading second=RootMetrics.parse(good.replace("10 0 10 70 10","20 0 10 75 15"),2500);
+  check(first!=null&&first.celsius==57.3d,"CPU thermal sensor and counters");
+  check(second!=null&&RootMetrics.display(first,second).cpu==50,"direct all-core interval");
+  check(RootMetrics.display(null,second).cpu<0&&RootMetrics.display(second,first).cpu<0,"exclude first sample and reversed clock");
+  check(RootMetrics.parse(good.replace("mtktscpu","mtktsAP"),1000)==null&&RootMetrics.parse(good.replace("57300","0"),1000)==null,"never substitute other sensors or disabled output");
+  check(RootMetrics.parse(good.replace("57300","125001"),1000)==null&&RootMetrics.parse(good.replace("cpu ","cpu0 "),1000)==null,"invalid temperature and per-core data rejected");
+  check(RootMetrics.parse(good+"extra",1000)==null&&RootMetrics.parse(String.join("",java.util.Collections.nCopies(16,good)),1000)==null,"reject additional or oversized response");
+  check(RootMetrics.display(first,second).fresh(22500)&&!RootMetrics.display(first,second).fresh(22501),"only fresh direct readings displayed");
+  check(RootMetrics.display(first,RootMetrics.parse(good,25000)).cpu<0,"re-prime CPU after stale cadence");
   System.out.println("PASS "+n+" device metric assertions");
  }
 }

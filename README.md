@@ -1,6 +1,6 @@
 # 小赫桌面 · xiaomi-hermes-desktop
 
-把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.9 预览。发布包可在 Releases 查阅。**
+把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.12 预览。发布包可在 Releases 查阅。**
 
 ## 下载与预览
 
@@ -13,11 +13,13 @@
 
 从左到右：**小赫 → 时钟与天气 → 设备 → 设置**。主页左滑看时钟，顺着继续左滑；长按小赫可直接打开设置。配置里的「主页与天气」可选择下次冷启动显示设备、时钟或小赫；默认仍是小赫。配置可选天气城市（例如苏州），默认关闭。
 
+在小赫页从底部短条向上拉，打开本机应用。应用列表可滚动；从顶部短条下拉或按返回键收起。列表仅展示系统已启用且有普通启动入口的应用，不解禁任何被停用的应用。
+
 从任一页喊「小赫小赫」会切到小赫，短暂停顿、下一轮提问和播报都不离开。点击「结束对话」、原中继按现有空闲策略关闭会话，或连接失败时，才回到唤醒前的页面。会话内手动翻页优先，不会被回跳。空闲超时仍由原中继负责；无需换协议或服务器。
 
-设备页显示 Android 系统内存、内部数据分区储存和系统 CPU 采样；若 ROM 不开放系统负载，则只显示明确标注为「小赫进程」的 CPU 占用。若读不到 CPU / SoC 传感器，显示不可用，不拿电池温度冒充。仅设备页可见时采样。进程百分比按所有可用核心总容量归一化，例如四核时占满一个核心约为 25%。权限来源：[Android Process](https://developer.android.com/reference/android/os/Process#getElapsedCpuTime()) 与 [HardwarePropertiesManager](https://developer.android.com/reference/android/os/HardwarePropertiesManager#getDeviceTemperatures(int,%20int))。若普通应用访问不到传感器，应用不会提权。可选的独立 LX04 只读采样器可将新鲜的上下游兼容数据单向放入应用外部专属目录的 <code>lx04-metrics-v1.txt</code>；应用只读该文件，不安装或启动采样器。数据过期、损坏或文件缺失会自动回到普通权限模式。
+设备页显示 Android 系统内存、内部数据分区储存和系统 CPU 采样；若 ROM 不开放系统负载，则只显示明确标注为「小赫进程」的 CPU 占用。若读不到 CPU / SoC 传感器，显示不可用，不拿电池温度冒充。仅设备页可见时采样。进程百分比按所有可用核心总容量归一化，例如四核时占满一个核心约为 25%。权限来源：[Android Process](https://developer.android.com/reference/android/os/Process#getElapsedCpuTime()) 与 [HardwarePropertiesManager](https://developer.android.com/reference/android/os/HardwarePropertiesManager#getDeviceTemperatures(int,%20int))。若普通应用访问不到传感器，应用不会提权。LX04 上需要整机 CPU 和芯片温度时，在设备页按「授权硬件读取」，由 Android 的 Superuser / Magisk 界面处理授权。程序只运行固定的本地只读命令，不更改系统，也不读取中继或网络提供的命令；离开设备页停止采样。拒绝、请求超时或温度传感器不可读时，继续使用普通权限模式。
 
-时钟使用 Android 的本地时区、系统 12/24 小时设置。气象数据仅在选定城市且打开天气页时请求，约每 25 分钟更新；请求失败仍显示时钟，缓存标注更新时间，超过三小时不再展示。气象来源：[Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），仅供个人非商业使用。本应用不申请定位权限，也不会向天气接口发送令牌或转录。
+时钟以大号数字居中，日期显示在正下方，天气和来源位于右上角。时钟使用 Android 的本地时区、系统 12/24 小时设置。气象数据仅在选定城市且打开天气页时请求，约每 25 分钟更新；请求失败仍显示时钟，缓存标注更新时间，超过三小时不再展示。气象来源：[Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），仅供个人非商业使用。本应用不申请定位权限，也不会向天气接口发送令牌或转录。
 
 ## 首次试用
 

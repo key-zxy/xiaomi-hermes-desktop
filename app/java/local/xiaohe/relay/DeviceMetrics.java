@@ -10,8 +10,6 @@ import android.os.StatFs;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileInputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /** Best effort, no root or shell. Process CPU is explicitly labeled, battery is not a SoC sensor. */
@@ -70,26 +68,8 @@ final class DeviceMetrics {
      if(top>=-20){temp=Math.round(top)+" °C";tempD="Android CPU 温度";}
     }
    }catch(RuntimeException ignored){}
-   DeviceSnapshot sample=readSnapshot(context,wall/1000);
-   if(sample!=null){
-    cp=(sample.cpuTenths+5)/10;
-    cpu=String.format(Locale.ROOT,"%.1f%%",sample.cpuTenths/10d);
-    cpuD="整机负载 · LX04 只读采样";
-    temp=String.format(Locale.ROOT,"%.1f °C",sample.cpuMilliC/1000d);
-    tempD="CPU 芯片 · LX04 只读采样";
-   }
    return new DeviceMetrics(cpu,cpuD,cp,ram,ramD,mp,disk,diskD,sp,temp,tempD);
   }
- }
- private static DeviceSnapshot readSnapshot(Context context,long seconds){
-  try{
-   File dir=context.getExternalFilesDir(null);if(dir==null)return null;
-   File file=new File(dir,DeviceSnapshot.FILE_NAME);if(!file.isFile()||file.length()>DeviceSnapshot.LIMIT)return null;
-   byte[] bytes=new byte[DeviceSnapshot.LIMIT+1];int len=0;
-   try(FileInputStream in=new FileInputStream(file)){int n;while(len<bytes.length&&(n=in.read(bytes,len,bytes.length-len))>0)len+=n;}
-   if(len>DeviceSnapshot.LIMIT)return null;
-   return DeviceSnapshot.parse(new String(bytes,0,len,StandardCharsets.US_ASCII),seconds);
-  }catch(Exception ignored){return null;}
  }
  private static String read(String path){try(BufferedReader r=new BufferedReader(new FileReader(path))){return r.readLine();}catch(Exception e){return null;}}
  static long[] cpuTimes(String line){

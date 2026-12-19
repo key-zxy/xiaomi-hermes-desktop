@@ -11,6 +11,8 @@ public final class FaceActivity extends Activity {
  private PageRoute route;
  private Dashboard dashboard;
  private SwipeRoute swipe;
+ private DrawerGesture drawerPull;
+ private AppDrawer drawer;
  private static final int BG=0xff111115,SURFACE=0xff1b1a20,TEXT=0xfff3e6d9,SUB=0xffc7b6a7,ACCENT=0xffffcd91;
 
  private static final int PICK_WAKE_RESPONSE=171;
@@ -23,7 +25,10 @@ public final class FaceActivity extends Activity {
  void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null)web.state(state,text);}
  void syncVoiceRoute(){
   if(!ready||route==null)return;
-  if(FaceBus.activeVoice!=0)route.wake(FaceBus.activeVoice);
+  if(FaceBus.activeVoice!=0){
+   long before=route.sessionId();route.wake(FaceBus.activeVoice);
+   if(route.sessionId()!=before)hideDrawer(false);
+  }
   else if(FaceBus.finishedVoice!=0)route.end(FaceBus.finishedVoice);
   endVoice.setVisibility(FaceBus.activeVoice!=0?View.VISIBLE:View.GONE);
   renderPage(resumed);
@@ -31,7 +36,7 @@ public final class FaceActivity extends Activity {
  void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
  @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
- web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑看时钟，长按打开设置。");
+ web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑看时钟，长按打开设置，从底部上滑打开应用。");
  deck=new FrameLayout(this);deck.setBackgroundColor(BG);
  route=new PageRoute(PageRoute.startupPage(VoiceService.prefs(this).getInt("start_page",2)));
  if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
@@ -40,8 +45,14 @@ public final class FaceActivity extends Activity {
  endVoice=action("结束对话",false);endVoice.setTextSize(12);endVoice.setVisibility(View.GONE);
  FrameLayout.LayoutParams endLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);endLp.setMargins(0,0,dp(12),dp(9));
  facePage.addView(endVoice,endLp);endVoice.setOnClickListener(v->VoiceService.control("end"));
+ FrameLayout grip=new FrameLayout(this);grip.setContentDescription("打开应用列表");grip.setFocusable(true);
+ View dash=new View(this);dash.setBackground(surface(0xff483b36,2));
+ grip.addView(dash,new FrameLayout.LayoutParams(dp(34),dp(3),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+ FrameLayout.LayoutParams handle=new FrameLayout.LayoutParams(dp(92),dp(31),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);handle.bottomMargin=dp(8);
+ facePage.addView(grip,handle);grip.setOnClickListener(v->showDrawer());
  setContentView(deck);renderPage(false);
- swipe=new SwipeRoute(ViewConfiguration.get(this).getScaledTouchSlop(),dp(56));
+ int slop=ViewConfiguration.get(this).getScaledTouchSlop();
+ swipe=new SwipeRoute(slop,dp(56));drawerPull=new DrawerGesture(slop,dp(42));
  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
  gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
@@ -49,7 +60,19 @@ public final class FaceActivity extends Activity {
  public boolean onSingleTapUp(MotionEvent e){if(VoiceService.prefs(FaceActivity.this).getBoolean("mute",false))return true;
  else if(!new File(getFilesDir(),"service-config.json").isFile())settings();else if(!VoiceService.permitted(FaceActivity.this))permit();
  else if("speaking".equals(FaceBus.state)||"thinking".equals(FaceBus.state))VoiceService.control("interrupt");else if(!"listening".equals(FaceBus.state)&&!"waking".equals(FaceBus.state))VoiceService.control("wake");return true;}});
- web.setOnTouchListener((v,e)->{if(route.current==PageRoute.FACE)gestures.onTouchEvent(e);return true;});}
+ web.setOnTouchListener((v,e)->{if(route.current==PageRoute.FACE&&!drawerOpen())gestures.onTouchEvent(e);return true;});}
+ private boolean drawerOpen(){return drawer!=null&&drawer.isOpen();}
+ private void showDrawer(){
+  if(route.current!=PageRoute.FACE||pageChanging||drawerOpen())return;
+  if(drawer==null){drawer=new AppDrawer(this,main,()->hideDrawer(true));deck.addView(drawer,new FrameLayout.LayoutParams(-1,-1));}
+  facePage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  swipe.cancel();drawerPull.cancel();web.running(false);drawer.reveal();
+ }
+ private void hideDrawer(boolean animate){
+  if(!drawerOpen())return;
+  drawer.hide(animate);facePage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+  if(drawerPull!=null)drawerPull.cancel();if(web!=null)web.running(resumed&&shown==PageRoute.FACE);
+ }
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private boolean isEditingAt(View v,float x,float y){
   if(v.getVisibility()!=View.VISIBLE)return false;
@@ -60,21 +83,33 @@ public final class FaceActivity extends Activity {
  @Override public boolean dispatchTouchEvent(MotionEvent e){
   if(swipe==null||deck==null)return super.dispatchTouchEvent(e);
   if(pageChanging)return true;
+  boolean apps=drawerOpen();
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
-    swipeCaptured=false;swipe.down(e.getX(),e.getY(),route.current!=PageRoute.CONFIG||!isEditingAt(configPage,e.getRawX(),e.getRawY()));break;
+    swipeCaptured=false;
+    swipe.down(e.getX(),e.getY(),!apps&&(route.current!=PageRoute.CONFIG||!isEditingAt(configPage,e.getRawX(),e.getRawY())));
+    drawerPull.down(e.getX(),e.getY(),route.current==PageRoute.FACE,apps,deck.getHeight(),dp(58),dp(35));break;
    case MotionEvent.ACTION_POINTER_DOWN:
-    swipe.cancel();if(swipeCaptured)return true;break;
+    swipe.cancel();drawerPull.cancel();if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_MOVE:
-    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),route.current>PageRoute.FACE,route.current<PageRoute.CONFIG)){cancelChildTouch(e);swipeCaptured=true;}
+    if(!swipeCaptured&&drawerPull.move(e.getX(),e.getY())){
+     swipe.cancel();cancelChildTouch(e);swipeCaptured=true;
+    }else if(!swipeCaptured&&!apps&&swipe.move(e.getX(),e.getY(),route.current>PageRoute.FACE,route.current<PageRoute.CONFIG)){
+     drawerPull.cancel();cancelChildTouch(e);swipeCaptured=true;
+    }
     if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_UP:{
+    int vertical=drawerPull.up(e.getX(),e.getY());
+    if(vertical!=DrawerGesture.NONE){
+     if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;swipe.cancel();
+     if(vertical==DrawerGesture.OPEN)showDrawer();else hideDrawer(true);return true;
+    }
     int direction=swipe.up(e.getX(),e.getY(),route.current>PageRoute.FACE,route.current<PageRoute.CONFIG);
     if(direction!=SwipeRoute.NONE){if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;manualPage(route.current-direction);return true;}
     if(swipeCaptured){swipeCaptured=false;return true;}break;
    }
    case MotionEvent.ACTION_CANCEL:
-    swipe.cancel();if(swipeCaptured){swipeCaptured=false;return true;}break;
+    swipe.cancel();drawerPull.cancel();if(swipeCaptured){swipeCaptured=false;return true;}break;
   }
   return super.dispatchTouchEvent(e);
  }
@@ -82,7 +117,7 @@ public final class FaceActivity extends Activity {
   MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
   super.dispatchTouchEvent(cancel);cancel.recycle();
  }
- @Override public void onBackPressed(){if(route.current!=PageRoute.FACE){if(!pageChanging)manualPage(PageRoute.FACE);}else if(FaceBus.activeVoice!=0)VoiceService.control("end");else super.onBackPressed();}
+ @Override public void onBackPressed(){if(drawerOpen()){hideDrawer(true);return;}if(route.current!=PageRoute.FACE){if(!pageChanging)manualPage(PageRoute.FACE);}else if(FaceBus.activeVoice!=0)VoiceService.control("end");else super.onBackPressed();}
  @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("shown_page",route.current);out.putInt("voice_origin",route.origin);out.putLong("voice_session",route.sessionId());out.putLong("voice_process",FaceBus.PROCESS_ID);}
  private void hideKeyboard(){
   View focused=getCurrentFocus();
@@ -104,7 +139,7 @@ public final class FaceActivity extends Activity {
  }
  private void renderPage(boolean animate){
   if(route.current==shown)return;
-  resetAnimation();
+  hideDrawer(false);resetAnimation();
   int before=shown;
   if(before==PageRoute.CONFIG){hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
   View from=visiblePage,to=pageView(route.current);
@@ -250,7 +285,7 @@ public final class FaceActivity extends Activity {
   }catch(Exception err){Toast.makeText(this,"请检查内网 IP、端口和设备令牌",Toast.LENGTH_SHORT).show();}});
   return page;
  }
- @Override protected void onResume(){super.onResume();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE);dashboard.show(shown);restoreFace();VoiceService.sync(this);}
+ @Override protected void onResume(){super.onResume();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());dashboard.show(shown);restoreFace();VoiceService.sync(this);}
  @Override protected void onPause(){resumed=false;if(FaceBus.target==this)FaceBus.target=null;web.running(false);dashboard.show(PageRoute.NONE);stopPromptPreview();super.onPause();}
- @Override protected void onDestroy(){ready=false;resetAnimation();dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
+ @Override protected void onDestroy(){ready=false;if(drawer!=null)drawer.destroy();resetAnimation();dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
 }
