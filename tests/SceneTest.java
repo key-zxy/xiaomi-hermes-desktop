@@ -38,7 +38,7 @@ public final class SceneTest implements FaceScene.Paint {
   runTo(f,7.32,8.11);ok(Math.abs(ym()-speechY)<.2&&Math.abs(h[0]-speechH)<.2,"no phantom speech pulse");
   f.event("standby","stale",8.2);runTo(f,8.2,8.46);ok(line.isEmpty()&&h[0]<h[1],"stale text hidden; soft blink after speech");
   f.event("muted","",9.1);runTo(f,9.1,9.9);f.amplitude(1,9.98);one(f,10);
-  ok(ink==FaceScene.DIM&&h[0]<12&&line.contains("左滑配置开启")&&f.nextDelay(10)>50000,"muted/recovery");
+  ok(ink==FaceScene.DIM&&h[0]<12&&line.contains("长按打开设置")&&f.nextDelay(10)>50000,"muted/recovery");
   f.event("offline","长按检查连接",10.1);runTo(f,10.1,11.0);ok(h[0]>53&&ink==FaceScene.DIM&&line.equals("长按检查连接"),"offline/recovery");
   f.event("void","",11.1);ok(f.state().equals("offline"),"invalid state ignored");
   FaceScene sleep=new FaceScene();one(sleep,0);one(sleep,5.38);ok(Math.abs(xm()-400)<.1,"sleep wakes at cue, not endpoint");one(sleep,5.55);ok(xm()<375,"animated after wake");
