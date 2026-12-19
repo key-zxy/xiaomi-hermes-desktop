@@ -88,7 +88,7 @@ public final class FaceActivity extends Activity {
    case MotionEvent.ACTION_DOWN:
     swipeCaptured=false;
     swipe.down(e.getX(),e.getY(),!apps&&(route.current!=PageRoute.CONFIG||!isEditingAt(configPage,e.getRawX(),e.getRawY())));
-    drawerPull.down(e.getX(),e.getY(),route.current==PageRoute.FACE,apps,deck.getHeight(),dp(35));break;
+    drawerPull.down(e.getX(),e.getY(),route.current==PageRoute.FACE,apps,deck.getHeight(),apps&&drawer.canDismissFrom(e.getRawX(),e.getRawY()));break;
    case MotionEvent.ACTION_POINTER_DOWN:
     swipe.cancel();drawerPull.cancel();if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_MOVE:

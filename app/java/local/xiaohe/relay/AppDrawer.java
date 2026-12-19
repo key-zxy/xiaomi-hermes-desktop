@@ -37,6 +37,7 @@ final class AppDrawer extends FrameLayout {
  private final Runnable close;
  private final ExecutorService loader=Executors.newSingleThreadExecutor();
  private final GridView grid;
+ private final android.graphics.Rect listBounds=new android.graphics.Rect();
  private final TextView status,count;
  private final AppsAdapter adapter=new AppsAdapter();
  private List<App> apps=Collections.emptyList();
@@ -101,6 +102,10 @@ final class AppDrawer extends FrameLayout {
   else{setVisibility(GONE);setTranslationY(0);setAlpha(1);}
  }
  boolean isOpen(){return open;}
+ boolean canDismissFrom(float rawX,float rawY){
+  // Evaluate once on ACTION_DOWN; reaching top mid-drag must not turn a list scroll into dismissal.
+  return !grid.canScrollVertically(-1)||!grid.getGlobalVisibleRect(listBounds)||!listBounds.contains((int)rawX,(int)rawY);
+ }
  void destroy(){destroyed=true;animation++;animate().cancel();loader.shutdownNow();}
  private List<App> discover(){
   PackageManager pm=owner.getPackageManager();Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);

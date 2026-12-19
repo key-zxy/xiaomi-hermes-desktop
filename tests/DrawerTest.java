@@ -6,7 +6,8 @@ import java.util.Locale;
 public final class DrawerTest {
  static int n;
  static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);n++;}
- static void down(DrawerGesture d,float x,float y,boolean face,boolean open){d.down(x,y,face,open,480,46);}
+ static void down(DrawerGesture d,float x,float y,boolean face,boolean open){down(d,x,y,face,open,true);}
+ static void down(DrawerGesture d,float x,float y,boolean face,boolean open,boolean mayClose){d.down(x,y,face,open,480,mayClose);}
  static DrawerCatalog.Item<String> app(String pkg,String name,String label){return new DrawerCatalog.Item<>(pkg,name,label,label);}
  public static void main(String... args){
   DrawerGesture d=new DrawerGesture(8,45);
@@ -24,7 +25,13 @@ public final class DrawerTest {
   down(d,380,464,true,false);check(d.up(375,442)==DrawerGesture.NONE,"short swipe does not open");
   down(d,380,464,true,false);check(d.up(310,400)==DrawerGesture.NONE,"diagonal does not open");
   down(d,390,18,true,true);check(d.move(390,37)&&d.up(390,92)==DrawerGesture.CLOSE,"down from grabber dismisses");
-  down(d,390,210,true,true);check(!d.move(390,280)&&d.up(390,310)==DrawerGesture.NONE,"list scroll doesn't dismiss");
+  down(d,390,210,true,true);check(d.move(390,280)&&d.up(390,310)==DrawerGesture.CLOSE,"swipe down from list top can start anywhere");
+  down(d,390,330,true,true);check(d.up(389,422)==DrawerGesture.CLOSE,"bottom of visible list at scroll top dismisses");
+  down(d,390,210,true,true,false);check(!d.move(390,280)&&d.up(390,310)==DrawerGesture.NONE,"scrolled list gets whole downward drag even after reaching top");
+  down(d,390,210,true,true);check(!d.move(390,155)&&d.up(390,117)==DrawerGesture.NONE,"upward from list top still scrolls");
+  down(d,390,210,true,true,false);check(!d.move(390,155)&&d.up(390,117)==DrawerGesture.NONE,"upward in already scrolled list still scrolls");
+  down(d,390,210,true,true);check(d.up(390,210)==DrawerGesture.NONE,"catalog tap cannot dismiss");
+  down(d,390,210,true,true);check(d.up(303,295)==DrawerGesture.NONE,"diagonal down does not dismiss");
   down(d,390,18,true,true);check(d.up(390,10)==DrawerGesture.NONE,"wrong direction ignored");
   down(d,380,465,true,false);d.cancel();check(d.up(380,373)==DrawerGesture.NONE,"multitouch cancels pending drag");
   down(d,380,465,true,false);check(d.up(380,465)==DrawerGesture.NONE,"tap stays available for UI");

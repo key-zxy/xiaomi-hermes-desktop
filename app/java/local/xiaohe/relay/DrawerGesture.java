@@ -1,15 +1,15 @@
 package local.xiaohe.relay;
 
-/** Up anywhere on the Xiaohe screen opens the drawer; down only from its grabber closes it. */
+/** Up anywhere on Xiaohe opens; down closes only if the initial touch is not in a scrolled list. */
 final class DrawerGesture {
  static final int NONE=0,OPEN=1,CLOSE=2;
  private final float slop,distance;
  private float startX,startY;
  private int mode=NONE,axis;
  DrawerGesture(float slop,float distance){this.slop=slop;this.distance=distance;}
- void down(float x,float y,boolean face,boolean open,int height,int topZone){
+ void down(float x,float y,boolean face,boolean open,int height,boolean canDismissAtDown){
   startX=x;startY=y;axis=0;
-  mode=!face||height<=0||y<0||y>=height?NONE:open?(y<=topZone?CLOSE:NONE):OPEN;
+  mode=!face||height<=0||y<0||y>=height?NONE:open?(canDismissAtDown?CLOSE:NONE):OPEN;
  }
  boolean move(float x,float y){
   if(mode==NONE)return false;
