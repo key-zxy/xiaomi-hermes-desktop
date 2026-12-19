@@ -2,9 +2,14 @@ package local.xiaohe.relay;
 import android.app.*;import android.os.*;import android.content.*;import android.content.pm.PackageManager;import android.Manifest;import android.view.*;import android.widget.*;import android.text.InputType;import android.graphics.Rect;import android.graphics.drawable.GradientDrawable;import android.view.inputmethod.InputMethodManager;import java.io.*;import org.json.*;
 public final class FaceActivity extends Activity {
  EyesView web;boolean ready;GestureDetector gestures;
- private FrameLayout deck;
- private View configPage;
- private boolean configOpen, pageChanging, swipeCaptured;
+ private FrameLayout deck,facePage;
+ private View configPage,visiblePage,leavingPage;
+ private Button endVoice;
+ private boolean pageChanging, swipeCaptured,resumed;
+ private int shown=PageRoute.NONE;
+ private int animation;
+ private PageRoute route;
+ private Dashboard dashboard;
  private SwipeRoute swipe;
  private static final int BG=0xff111115,SURFACE=0xff1b1a20,TEXT=0xfff3e6d9,SUB=0xffc7b6a7,ACCENT=0xffffcd91;
 
@@ -16,11 +21,26 @@ public final class FaceActivity extends Activity {
  private Runnable refreshWakePrompt;
 
  void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null)web.state(state,text);}
+ void syncVoiceRoute(){
+  if(!ready||route==null)return;
+  if(FaceBus.activeVoice!=0)route.wake(FaceBus.activeVoice);
+  else if(FaceBus.finishedVoice!=0)route.end(FaceBus.finishedVoice);
+  endVoice.setVisibility(FaceBus.activeVoice!=0?View.VISIBLE:View.GONE);
+  renderPage(resumed);
+ }
  void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
  @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
- web=new EyesView(this);ready=true;web.setContentDescription("小赫。轻触唤醒或打断。左滑或长按打开配置，可切换麦克风。");
- deck=new FrameLayout(this);deck.setBackgroundColor(BG);deck.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(deck);
+ web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑配置，右滑时钟。");
+ deck=new FrameLayout(this);deck.setBackgroundColor(BG);
+ route=new PageRoute(VoiceService.prefs(this).getInt("start_page",PageRoute.FACE));
+ if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
+ dashboard=new Dashboard(this,main);
+ facePage=new FrameLayout(this);facePage.addView(web,new FrameLayout.LayoutParams(-1,-1));
+ endVoice=action("结束对话",false);endVoice.setTextSize(12);endVoice.setVisibility(View.GONE);
+ FrameLayout.LayoutParams endLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);endLp.setMargins(0,0,dp(12),dp(9));
+ facePage.addView(endVoice,endLp);endVoice.setOnClickListener(v->VoiceService.control("end"));
+ setContentView(deck);renderPage(false);
  swipe=new SwipeRoute(ViewConfiguration.get(this).getScaledTouchSlop(),dp(56));
  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
@@ -29,7 +49,7 @@ public final class FaceActivity extends Activity {
  public boolean onSingleTapUp(MotionEvent e){if(VoiceService.prefs(FaceActivity.this).getBoolean("mute",false))return true;
  else if(!new File(getFilesDir(),"service-config.json").isFile())settings();else if(!VoiceService.permitted(FaceActivity.this))permit();
  else if("speaking".equals(FaceBus.state)||"thinking".equals(FaceBus.state))VoiceService.control("interrupt");else if(!"listening".equals(FaceBus.state)&&!"waking".equals(FaceBus.state))VoiceService.control("wake");return true;}});
- web.setOnTouchListener((v,e)->{if(!configOpen)gestures.onTouchEvent(e);return true;});}
+ web.setOnTouchListener((v,e)->{if(route.current==PageRoute.FACE)gestures.onTouchEvent(e);return true;});}
  private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  private boolean isEditingAt(View v,float x,float y){
   if(v.getVisibility()!=View.VISIBLE)return false;
@@ -42,15 +62,15 @@ public final class FaceActivity extends Activity {
   if(pageChanging)return true;
   switch(e.getActionMasked()){
    case MotionEvent.ACTION_DOWN:
-    swipeCaptured=false;swipe.down(e.getX(),e.getY(),!configOpen||!isEditingAt(configPage,e.getRawX(),e.getRawY()));break;
+    swipeCaptured=false;swipe.down(e.getX(),e.getY(),route.current!=PageRoute.CONFIG||!isEditingAt(configPage,e.getRawX(),e.getRawY()));break;
    case MotionEvent.ACTION_POINTER_DOWN:
     swipe.cancel();if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_MOVE:
-    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),configOpen)){cancelChildTouch(e);swipeCaptured=true;}
+    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),route.current>PageRoute.DEVICE,route.current<PageRoute.CONFIG)){cancelChildTouch(e);swipeCaptured=true;}
     if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_UP:{
-    int direction=swipe.up(e.getX(),e.getY(),configOpen);
-    if(direction!=SwipeRoute.NONE){if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;showPage(direction==SwipeRoute.TO_SETTINGS,true);return true;}
+    int direction=swipe.up(e.getX(),e.getY(),route.current>PageRoute.DEVICE,route.current<PageRoute.CONFIG);
+    if(direction!=SwipeRoute.NONE){if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;manualPage(route.current-direction);return true;}
     if(swipeCaptured){swipeCaptured=false;return true;}break;
    }
    case MotionEvent.ACTION_CANCEL:
@@ -62,31 +82,51 @@ public final class FaceActivity extends Activity {
   MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
   super.dispatchTouchEvent(cancel);cancel.recycle();
  }
- @Override public void onBackPressed(){if(configOpen){if(!pageChanging)showPage(false,true);}else super.onBackPressed();}
+ @Override public void onBackPressed(){if(route.current!=PageRoute.FACE){if(!pageChanging)manualPage(PageRoute.FACE);}else if(FaceBus.activeVoice!=0)VoiceService.control("end");else super.onBackPressed();}
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("shown_page",route.current);out.putInt("voice_origin",route.origin);out.putLong("voice_session",route.sessionId());out.putLong("voice_process",FaceBus.PROCESS_ID);}
  private void hideKeyboard(){
   View focused=getCurrentFocus();
   if(focused!=null){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(),0);focused.clearFocus();}
  }
- private void showPage(boolean settings,boolean animate){
-  if(pageChanging||settings==configOpen)return;
-  if(configPage==null){configPage=createConfigPage();configPage.setVisibility(View.GONE);deck.addView(configPage,new FrameLayout.LayoutParams(-1,-1));}
-  if(!settings){hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
-  else if(refreshWakePrompt!=null)refreshWakePrompt.run();
-  View from=settings?web:configPage,to=settings?configPage:web;
-  configOpen=settings;
-  if(!settings){web.running(true);restoreFace();}
-  to.setVisibility(View.VISIBLE);
-  to.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+ private void manualPage(int page){route.manual(page);renderPage(true);}
+ private View pageView(int id){
+  if(id==PageRoute.FACE)return facePage;
+  if(id==PageRoute.DEVICE)return dashboard.device();
+  if(id==PageRoute.CLOCK)return dashboard.clock();
+  if(configPage==null)configPage=createConfigPage();
+  return configPage;
+ }
+ private void resetAnimation(){
+  animation++;
+  if(visiblePage!=null){visiblePage.animate().cancel();visiblePage.setTranslationX(0);}
+  if(leavingPage!=null){leavingPage.animate().cancel();leavingPage.setTranslationX(0);leavingPage.setVisibility(View.GONE);leavingPage=null;}
+  pageChanging=false;
+ }
+ private void renderPage(boolean animate){
+  if(route.current==shown)return;
+  resetAnimation();
+  int before=shown;
+  if(before==PageRoute.CONFIG){hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
+  View from=visiblePage,to=pageView(route.current);
+  if(to.getParent()==null)deck.addView(to,new FrameLayout.LayoutParams(-1,-1));
+  to.bringToFront();to.setVisibility(View.VISIBLE);to.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+  shown=route.current;visiblePage=to;
+  if(shown==PageRoute.CONFIG&&refreshWakePrompt!=null)refreshWakePrompt.run();
+  if(shown==PageRoute.FACE)restoreFace();
+  web.running(resumed&&shown==PageRoute.FACE);
+  if(resumed)dashboard.show(shown);
+  if(from==null)return;
   from.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
   float width=deck.getWidth();
-  if(!animate||width<1){from.setVisibility(View.GONE);if(settings&&web!=null)web.running(false);return;}
-  pageChanging=true;
-  float dir=settings?-1:1;
+  if(!animate||width<1){from.setVisibility(View.GONE);return;}
+  pageChanging=true;leavingPage=from;
+  int token=animation;
+  float dir=shown>before?-1:1;
   to.setTranslationX(-dir*width);
   from.animate().translationX(dir*width).setDuration(200).start();
   to.animate().translationX(0).setDuration(200).withEndAction(()->{
-   from.setVisibility(View.GONE);from.setTranslationX(0);pageChanging=false;
-   if(settings&&web!=null)web.running(false);
+   if(token!=animation)return;
+   from.setVisibility(View.GONE);from.setTranslationX(0);leavingPage=null;pageChanging=false;
   }).start();
  }
 
@@ -147,7 +187,7 @@ public final class FaceActivity extends Activity {
   if(!file.isFile()||file.length()>4096)return "";
   byte[] b=new byte[(int)file.length()];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(b);return new JSONObject(new String(b,"UTF-8")).optString("token","");}catch(Exception ignored){return "";}
  }
- void settings(){showPage(true,true);}
+ void settings(){manualPage(PageRoute.CONFIG);}
  private GradientDrawable surface(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);return v;}
  private Button action(String title,boolean primary){
@@ -160,15 +200,32 @@ public final class FaceActivity extends Activity {
   LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(11);column.addView(box,row);
   TextView heading=label(title,15,ACCENT);heading.setPadding(0,0,0,dp(4));box.addView(heading);return box;
  }
+ private void displayChoice(LinearLayout parent,String title,String[] values,int current,java.util.function.IntConsumer change){
+  LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  row.addView(label(title,14,TEXT),new LinearLayout.LayoutParams(0,-2,1));
+  int[] selected={current>=0&&current<values.length?current:0};Button option=action(values[selected[0]]+"  ▾",false);row.addView(option);
+  option.setContentDescription(title+"："+values[selected[0]]);
+  option.setOnClickListener(v->new AlertDialog.Builder(this,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(title)
+   .setSingleChoiceItems(values,selected[0],(dialog,which)->{
+    selected[0]=which;option.setText(values[which]+"  ▾");option.setContentDescription(title+"："+values[which]);change.accept(which);dialog.dismiss();
+   }).setNegativeButton("取消",null).show());
+ }
  private View createConfigPage(){
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);
   page.setFocusableInTouchMode(true);page.setPadding(dp(22),dp(8),dp(22),dp(8));
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header,new LinearLayout.LayoutParams(-1,-2));
-  TextView title=label("小赫配置",24,TEXT);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  Button back=action("‹  返回主页",false);header.addView(back);back.setOnClickListener(v->showPage(false,true));
+  TextView title=label("桌面配置",24,TEXT);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  Button back=action("‹  返回主页",false);header.addView(back);back.setOnClickListener(v->manualPage(PageRoute.FACE));
   TextView tip=label("右滑返回主页",12,SUB);tip.setPadding(0,dp(3),0,dp(8));page.addView(tip);
   ScrollView sv=new ScrollView(this);sv.setFillViewport(false);sv.setClipToPadding(false);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,dp(2),0,dp(6));sv.addView(body);
+  LinearLayout display=section(body,"主页与天气");
+  SharedPreferences preferences=VoiceService.prefs(this);
+  displayChoice(display,"初始显示",new String[]{"设备","时钟与天气","小赫"},preferences.getInt("start_page",PageRoute.FACE),index->preferences.edit().putInt("start_page",index).apply());
+  displayChoice(display,"天气城市",Weather.CITIES,Weather.city(preferences.getInt(Weather.CITY,0)),index->{
+   preferences.edit().putInt(Weather.CITY,index).apply();dashboard.changedWeather();
+  });
+  TextView displayHint=label("选择城市后，仅向 Open-Meteo 发送该城市的坐标查询天气，不使用定位。",11,SUB);displayHint.setPadding(0,dp(5),0,0);display.addView(displayHint);
   LinearLayout audio=section(body,"语音");
   Switch mic=new Switch(this);mic.setText("麦克风静音");mic.setTextColor(TEXT);mic.setMinHeight(dp(42));mic.setChecked(VoiceService.prefs(this).getBoolean("mute",false));audio.addView(mic);
   mic.setOnCheckedChangeListener((view,checked)->{stopPromptPreview();if(checked!=VoiceService.prefs(this).getBoolean("mute",false))mute();if(refreshWakePrompt!=null)refreshWakePrompt.run();});
@@ -193,7 +250,7 @@ public final class FaceActivity extends Activity {
   }catch(Exception err){Toast.makeText(this,"请检查内网 IP、端口和设备令牌",Toast.LENGTH_SHORT).show();}});
   return page;
  }
- @Override protected void onResume(){super.onResume();FaceBus.target=this;web.running(!configOpen);restoreFace();VoiceService.sync(this);}
- @Override protected void onPause(){FaceBus.target=null;web.running(false);stopPromptPreview();super.onPause();}
- @Override protected void onDestroy(){ready=false;if(web!=null)web.animate().cancel();if(configPage!=null)configPage.animate().cancel();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE);dashboard.show(shown);restoreFace();VoiceService.sync(this);}
+ @Override protected void onPause(){resumed=false;if(FaceBus.target==this)FaceBus.target=null;web.running(false);dashboard.show(PageRoute.NONE);stopPromptPreview();super.onPause();}
+ @Override protected void onDestroy(){ready=false;resetAnimation();dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
 }

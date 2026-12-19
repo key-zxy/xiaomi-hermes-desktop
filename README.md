@@ -1,13 +1,23 @@
-# 小赫音箱 · xiaoai-hermes-relay
+# 小赫桌面 · xiaomi-hermes-desktop
 
-把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前是 0.1.7 预览版。APK 已构建并验签，尚未在 LX04 真机试装。**
+把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.8 预览。发布包可在 Releases 查阅。**
 
 ## 下载与预览
 
-从 [GitHub Releases](https://github.com/key-zxy/xiaoai-hermes-relay/releases) 下载签名 APK。下图是布局示意，不是音箱录屏。
+从 [GitHub Releases](https://github.com/key-zxy/xiaomi-hermes-desktop/releases) 下载签名 APK。下图是布局示意，不是音箱录屏。
 
 ![配置页在主页右侧](docs/config-preview.gif)
 
+
+## 四页桌面
+
+从左到右：**设备 → 时钟与天气 → 小赫 → 配置**。保留小赫主页左划进配置、右划返回，右划也可从小赫去时钟页。配置里的「主页与天气」可选择下次冷启动显示设备、时钟或小赫；默认仍是小赫。配置可选天气城市（例如苏州），默认关闭。
+
+从任一页喊「小赫小赫」会切到小赫，短暂停顿、下一轮提问和播报都不离开。点击「结束对话」、原中继按现有空闲策略关闭会话，或连接失败时，才回到唤醒前的页面。会话内手动翻页优先，不会被回跳。空闲超时仍由原中继负责；无需换协议或服务器。
+
+设备页显示 Android 系统内存、内部数据分区储存和系统 CPU 采样；若 ROM 不允许读取系统负载或 CPU / SoC 传感器则显示不可用，不拿应用自身负载或电池温度冒充。仅设备页可见时采样。
+
+时钟使用 Android 的本地时区、系统 12/24 小时设置。气象数据仅在选定城市且打开天气页时请求，约每 25 分钟更新；请求失败仍显示时钟，缓存标注更新时间，超过三小时不再展示。气象来源：[Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），仅供个人非商业使用。本应用不申请定位权限，也不会向天气接口发送令牌或转录。
 
 ## 首次试用
 
@@ -81,4 +91,4 @@ python tools/build.py --sdk "$env:ANDROID_HOME" --upstream path/to/xiaoai-voice-
 
 800 × 480 上的两只眼始终等宽、中心横距固定。不贴球、不模拟转头透视、不用渐变或投影。听、想、说的区别由注视方向、停顿、眨眼和音量强调产生。主页不留 HUD、时钟、后台电平条或看不见的静音按钮。
 
-真机验收仍需验证免按键唤醒、首字、播报打断和资源占用；本版已构建、验签，未部署到音箱。
+真机验收仍需验证免按键唤醒、首字、播报打断和资源占用；以实际 Release 验证记录为准。

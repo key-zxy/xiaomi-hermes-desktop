@@ -15,7 +15,7 @@ public final class VoiceService extends Service {
  @Override public void onCreate(){super.onCreate();NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
  nm.createNotificationChannel(new NotificationChannel("voice","小赫 · 语音",NotificationManager.IMPORTANCE_LOW));
  PendingIntent view=PendingIntent.getActivity(this,0,new Intent(this,FaceActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
- startForeground(3,new Notification.Builder(this,"voice").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("小赫 · 本地唤醒").setContentText("对我说「小赫小赫」").setOngoing(true).setContentIntent(view).build());}
+ startForeground(3,new Notification.Builder(this,"voice").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("小赫桌面 · 本地唤醒").setContentText("对我说「小赫小赫」").setOngoing(true).setContentIntent(view).build());}
  @Override public int onStartCommand(Intent i,int flags,int id){if(!runnable(this)){stopSelf();return START_NOT_STICKY;}if(!queued){queued=true;live=true;
  wl=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"xiaohe:localwake");wl.acquire();lane.execute(()->work());}return START_STICKY;}
  void work(){while(live&&runnable(this)){try{

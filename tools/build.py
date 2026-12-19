@@ -6,7 +6,7 @@ SRC=Path(__file__).resolve().parents[1]; PIN='684ff5f2fad914558f2930260cb333ba0a
 MODEL=['tokens.txt','encoder-epoch-12-avg-2-chunk-16-left-64.onnx','decoder-epoch-12-avg-2-chunk-16-left-64.onnx','joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx']
 LIB=['libsherpa-onnx-c-api.so','libc++_shared.so','libonnxruntime.so','liblx04-kws.so']
 def main():
- a=argparse.ArgumentParser();a.add_argument('--upstream',type=Path,required=True);a.add_argument('--sdk',default=os.getenv('ANDROID_SDK_ROOT') or os.getenv('ANDROID_HOME'),type=Path);a.add_argument('--out',type=Path,default=SRC/'artifacts/xiaoai-hermes-relay-0.1.7-preview.apk');a.add_argument('--keystore',required=True,type=Path);a.add_argument('--alias',default='xiaohe-preview');a.add_argument('--pass-env',default='XHR_KS_PASS');opt=a.parse_args()
+ a=argparse.ArgumentParser();a.add_argument('--upstream',type=Path,required=True);a.add_argument('--sdk',default=os.getenv('ANDROID_SDK_ROOT') or os.getenv('ANDROID_HOME'),type=Path);a.add_argument('--out',type=Path,default=SRC/'artifacts/xiaomi-hermes-desktop-0.1.8-preview.apk');a.add_argument('--keystore',required=True,type=Path);a.add_argument('--alias',default='xiaohe-preview');a.add_argument('--pass-env',default='XHR_KS_PASS');opt=a.parse_args()
  if not opt.sdk:a.error('Provide SDK via --sdk or ANDROID_SDK_ROOT')
  if not os.environ.get(opt.pass_env):a.error('Set the name in --pass-env before signing')
  if hashlib.sha256(opt.upstream.read_bytes()).hexdigest()!=PIN:raise ValueError('Untrusted APK hash; do not use')

@@ -1,8 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.xiaohe.relay" android:versionCode="8" android:versionName="0.1.7-preview">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.xiaohe.relay" android:versionCode="9" android:versionName="0.1.8-preview">
  <uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
  <uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
- <application android:label="小赫音箱" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true">
+ <application android:label="小赫桌面" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true">
  <activity android:name=".FaceActivity" android:screenOrientation="landscape" android:exported="true" android:launchMode="singleTask">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
