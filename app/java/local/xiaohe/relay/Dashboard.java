@@ -16,10 +16,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
-/** Native, low-motion panels for the 800×480 LX04. The voice screen remains independent. */
+/** Native, low-motion panels for phones, tablets and the original LX04. The voice screen remains independent. */
 final class Dashboard {
  static final int BG=0xff111115, CARD=0xff1b1a20, TEXT=0xfff3e6d9, SUB=0xffbaaca0, AMBER=0xffffcd91, DIM=0xff3b3330, BORDER=0xff302a2c;
  private final Context context;
+ private final boolean speaker;
  private final Handler ui;
  private final IntConsumer navigate;
  private final ExecutorService jobs=Executors.newSingleThreadExecutor();
@@ -29,6 +30,7 @@ final class Dashboard {
  private View deviceView,clockView;
  private final TextView[] values=new TextView[4],details=new TextView[4];
  private final FrameLayout[] tracks=new FrameLayout[3];private final View[] fills=new View[3];
+ private final MetricArt[] art=new MetricArt[4];
  private TextView time,meridiem,date,weatherMain,weatherDetail,rootOption;
  private boolean rootEnabled,rootError,askingRoot;
  private RootMetrics.Request rootRequest;
@@ -40,7 +42,14 @@ final class Dashboard {
  private long lastAttempt;
  private Weather cached;
  private boolean fetching,destroyed,sampling;
- Dashboard(Context context,Handler ui,IntConsumer navigate){this.context=context;this.ui=ui;this.navigate=navigate;}
+ private final java.util.function.IntSupplier cityChoice,refreshSeconds;
+ Dashboard(Context context,Handler ui,IntConsumer navigate){
+  this(context,ui,navigate,()->Weather.city(VoiceService.prefs(context).getInt(Weather.CITY,0)),null);
+ }
+ Dashboard(Context context,Handler ui,IntConsumer navigate,java.util.function.IntSupplier cityChoice,java.util.function.IntSupplier refreshSeconds){
+  this.context=context;this.speaker=DeviceProfile.isLx04(context);this.ui=ui;this.navigate=navigate;
+  this.cityChoice=cityChoice;this.refreshSeconds=refreshSeconds;
+ }
  private int dp(float n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
  private GradientDrawable shape(int color,float radius,boolean outline){
   GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));
@@ -57,7 +66,7 @@ final class Dashboard {
  private void gap(LinearLayout l,int size){l.addView(new View(context),new LinearLayout.LayoutParams(1,dp(size)));}
  private View wrap(View content){
   FrameLayout frame=new FrameLayout(context);frame.setBackgroundColor(BG);
-  frame.setPadding(dp(26),dp(12),dp(26),dp(8));
+  int side=dp(speaker?26:20);frame.setPadding(side,dp(speaker?12:0),side,dp(speaker?8:0));
   frame.addView(content,new FrameLayout.LayoutParams(-1,-1));
   return frame;
  }
@@ -79,12 +88,17 @@ final class Dashboard {
  }
  View device(){
   if(deviceView!=null)return deviceView;
+  if(!speaker)return phoneDevice();
   LinearLayout layout=column();deviceView=wrap(layout);
   LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
   header.addView(medium("设备状态",22,TEXT),new LinearLayout.LayoutParams(0,-2,1));
   rootOption=medium("授权硬件读取",12,AMBER);rootOption.setGravity(Gravity.CENTER);
   rootOption.setPadding(dp(12),0,dp(12),0);rootOption.setBackground(shape(CARD,12,true));
-  header.addView(rootOption,new LinearLayout.LayoutParams(-2,dp(33)));
+  if(speaker)header.addView(rootOption,new LinearLayout.LayoutParams(-2,dp(33)));
+  else{
+   TextView model=body(android.os.Build.MODEL,13,SUB);model.setGravity(Gravity.END);
+   model.setMaxWidth(dp(145));header.addView(model,new LinearLayout.LayoutParams(-2,-2));
+  }
   rootOption.setOnClickListener(v->{
    if(rootEnabled||rootRequest!=null){rootEnabled=false;rootError=false;pauseRoot();paintDevice();}
    else new android.app.AlertDialog.Builder(context,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
@@ -92,24 +106,59 @@ final class Dashboard {
     .setMessage("通过系统 Superuser / Magisk 授权，读取整机 CPU 负载和芯片温度。不更改系统；只在设备页采样，关闭应用后需重新开启。")
     .setNegativeButton("取消",null).setPositiveButton("请求授权",(d,n)->requestRoot(true)).show();
   });
-  layout.addView(header,new LinearLayout.LayoutParams(-1,dp(39)));gap(layout,6);
-  for(int row=0;row<2;row++){
-   LinearLayout line=new LinearLayout(context);layout.addView(line,new LinearLayout.LayoutParams(-1,0,1));
-   if(row==1)line.setPadding(0,dp(8),0,0);
-   for(int col=0;col<2;col++){
-    int n=row*2+col;LinearLayout cell=column();cell.setGravity(Gravity.CENTER_VERTICAL);
-    cell.setPadding(dp(15),dp(7),dp(15),dp(7));cell.setBackground(shape(CARD,13,true));
-    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(col==1)lp.leftMargin=dp(8);line.addView(cell,lp);
-    cell.addView(medium(new String[]{"CPU","内存","储存","芯片温度"}[n],12,SUB));gap(cell,5);
+  layout.addView(header,new LinearLayout.LayoutParams(-1,dp(speaker?39:40)));gap(layout,speaker?6:4);
+  boolean stacked=false;LinearLayout cards=layout;int cols=2;
+  for(int row=0;row<4/cols;row++){
+   LinearLayout line=new LinearLayout(context);cards.addView(line,new LinearLayout.LayoutParams(-1,speaker?0:-2,1));
+   if(row>0)line.setPadding(0,dp(8),0,0);
+   for(int col=0;col<cols;col++){
+    int n=row*cols+col;LinearLayout cell=column();cell.setGravity(Gravity.CENTER_VERTICAL);
+    cell.setPadding(dp(stacked?18:15),dp(speaker?7:10),dp(stacked?18:15),dp(speaker?7:10));cell.setBackground(shape(CARD,13,true));
+    if(!speaker)cell.setMinimumHeight(dp(stacked?100:96));
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(col>0)lp.leftMargin=dp(8);line.addView(cell,lp);
+    cell.addView(medium(new String[]{"CPU","内存","储存","芯片温度"}[n],speaker?12:13,SUB));gap(cell,5);
     values[n]=medium("—",27,TEXT);values[n].setFontFeatureSettings("tnum");cell.addView(values[n]);gap(cell,5);
-    details[n]=body("等待读取",11,SUB);cell.addView(details[n]);
+    details[n]=body("等待读取",speaker?11:12,SUB);
+    if(!speaker){details[n].setSingleLine(false);details[n].setMaxLines(2);}
+    cell.addView(details[n]);
     if(n<3){
      gap(cell,7);FrameLayout track=new FrameLayout(context);track.setBackground(shape(DIM,2,false));cell.addView(track,new LinearLayout.LayoutParams(-1,dp(2)));
      View fill=new View(context);fill.setBackground(shape(AMBER,2,false));track.addView(fill,new FrameLayout.LayoutParams(0,-1));tracks[n]=track;fills[n]=fill;
     }
    }
   }
-  layout.addView(footer(PageRoute.DEVICE,"时钟",PageRoute.CLOCK,"设置",PageRoute.CONFIG),new LinearLayout.LayoutParams(-1,dp(38)));
+  if(speaker)layout.addView(footer(PageRoute.DEVICE,"时钟",PageRoute.CLOCK,"设置",PageRoute.CONFIG),new LinearLayout.LayoutParams(-1,dp(speaker?38:48)));
+  return deviceView;
+ }
+ private View phoneDevice(){
+  LinearLayout layout=column();deviceView=wrap(layout);
+  LinearLayout top=new LinearLayout(context);top.setGravity(Gravity.CENTER_VERTICAL);
+  top.addView(medium("设备状态",23,TEXT),new LinearLayout.LayoutParams(0,-2,1));
+  TextView model=medium(android.os.Build.MODEL,11,SUB);model.setMaxWidth(dp(180));
+  model.setPadding(dp(10),dp(5),dp(10),dp(5));model.setBackground(shape(0xff242029,12,true));top.addView(model);
+  layout.addView(top,new LinearLayout.LayoutParams(-1,dp(45)));
+  android.widget.ScrollView scroll=new android.widget.ScrollView(context);
+  scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
+  layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout grid=column();grid.setPadding(0,0,0,dp(5));scroll.addView(grid,new android.widget.ScrollView.LayoutParams(-1,-2));
+  String[] names={"CPU","内存","存储","芯片温度"};
+  int[] colors={AMBER,0xffa5c2ff,0xffa8d8bd,0xffefaaa0};
+  for(int r=0;r<2;r++){
+   LinearLayout pair=new LinearLayout(context);
+   LinearLayout.LayoutParams rl=new LinearLayout.LayoutParams(-1,-2,1);if(r==1)rl.topMargin=dp(9);grid.addView(pair,rl);
+   for(int j=0;j<2;j++){
+    int n=r*2+j;
+    LinearLayout card=new LinearLayout(context);card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setMinimumHeight(dp(98));card.setPadding(dp(15),dp(10),dp(12),dp(10));card.setBackground(shape(0xff1b1920,18,true));
+    LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-1,1);if(j!=0)cp.leftMargin=dp(9);pair.addView(card,cp);
+    LinearLayout words=column();words.setGravity(Gravity.CENTER_VERTICAL);
+    card.addView(words,new LinearLayout.LayoutParams(0,-1,3));
+    words.addView(medium(names[n],13,colors[n]));gap(words,4);
+    values[n]=medium("—",28,TEXT);values[n].setFontFeatureSettings("tnum");words.addView(values[n]);gap(words,5);
+    details[n]=body("等待读取",11,SUB);details[n].setSingleLine(false);details[n].setMaxLines(2);words.addView(details[n]);
+    art[n]=new MetricArt(context,n);card.addView(art[n],new LinearLayout.LayoutParams(0,dp(71),2));
+   }
+  }
   return deviceView;
  }
  View clock(){
@@ -120,8 +169,8 @@ final class Dashboard {
   meridiem=medium("",14,AMBER);
   date=body("",15,SUB);date.setGravity(Gravity.CENTER);date.setLetterSpacing(.018f);
   scene.addView(new ClockFace(),new FrameLayout.LayoutParams(-1,-1));
-  FrameLayout.LayoutParams navLp=new FrameLayout.LayoutParams(-1,dp(38),Gravity.BOTTOM);navLp.setMargins(dp(26),0,dp(26),dp(8));
-  scene.addView(footer(PageRoute.CLOCK,"小赫",PageRoute.FACE,"设备",PageRoute.DEVICE),navLp);
+  FrameLayout.LayoutParams navLp=new FrameLayout.LayoutParams(-1,dp(speaker?38:48),Gravity.BOTTOM);navLp.setMargins(dp(26),0,dp(26),dp(8));
+  if(speaker)scene.addView(footer(PageRoute.CLOCK,"小赫",PageRoute.FACE,"设备",PageRoute.DEVICE),navLp);
   // Independent top-right slots: the immersive ROM does not need to resolve nested WRAP_CONTENT/END measurement.
   weatherMain=medium("天气未开启",14,TEXT);
   weatherDetail=body("在设置里选择城市",10,SUB);
@@ -180,7 +229,7 @@ final class Dashboard {
  void changedWeather(){cached=null;attemptCity=0;lastAttempt=0;if(page==PageRoute.CLOCK)clockTick();}
  private final Runnable tick=new Runnable(){public void run(){
   if(destroyed)return;
-  if(page==PageRoute.DEVICE){deviceTick();ui.postDelayed(this,3500);}
+  if(page==PageRoute.DEVICE){deviceTick();ui.postDelayed(this,refreshSeconds==null?3500:1000L*refreshSeconds.getAsInt());}
   if(page==PageRoute.CLOCK){clockTick();ui.postDelayed(this,Math.max(300,60_000L-System.currentTimeMillis()%60_000L));}
  }};
  private void deviceTick(){
@@ -193,7 +242,7 @@ final class Dashboard {
   });
  }
  private void requestRoot(boolean userInitiated){
-  if(destroyed||page!=PageRoute.DEVICE||rootRequest!=null||(!userInitiated&&!rootEnabled))return;
+  if(!speaker||destroyed||page!=PageRoute.DEVICE||rootRequest!=null||(!userInitiated&&!rootEnabled))return;
   rootError=false;askingRoot=userInitiated;RootMetrics.Request request=new RootMetrics.Request();rootRequest=request;updateRootControl();
   rootJobs.execute(()->{
    RootMetrics.Reading result=null;
@@ -237,6 +286,15 @@ final class Dashboard {
    values[i].setText(missing?"不可用":v[i]);values[i].setTextSize(missing||"采样中".equals(v[i])?15:27);
    values[i].setTextColor(missing?SUB:TEXT);details[i].setText(d[i]);
   }
+  if(!speaker){
+   for(int i=0;i<3;i++)art[i].sample(percentages[i]<0?Float.NaN:percentages[i]);
+   float degrees=Float.NaN;
+   if(!"—".equals(v[3])){
+    try{degrees=Float.parseFloat(v[3].replace("°C","").trim());}catch(NumberFormatException ignored){}
+   }
+   art[3].sample(degrees);
+   return;
+  }
   for(int i=0;i<3;i++){final int n=i;FrameLayout t=tracks[i];t.post(()->{
    if(destroyed)return;View f=fills[n];android.view.ViewGroup.LayoutParams p=f.getLayoutParams();
    p.width=Math.max(0,Math.round(t.getWidth()*percentages[n]/100f));f.setLayoutParams(p);
@@ -249,7 +307,7 @@ final class Dashboard {
   meridiem.setVisibility(fullDay?View.GONE:View.VISIBLE);
   if(!fullDay)meridiem.setText(new SimpleDateFormat("a",Locale.US).format(d));
   date.setText(new SimpleDateFormat("M月d日  '·'  EEEE",Locale.SIMPLIFIED_CHINESE).format(d));
-  int city=Weather.city(VoiceService.prefs(context).getInt(Weather.CITY,0));
+  int city=Weather.city(cityChoice.getAsInt());
   if(city==0){
    weatherMain.setText("天气未开启");weatherDetail.setText("在设置里选择城市");return;
   }
@@ -271,7 +329,7 @@ final class Dashboard {
     Weather result=null;try{result=Weather.fetch(city);result.save(context);}catch(Exception ignored){}
     Weather finished=result;ui.post(()->{
      fetching=false;if(destroyed||page!=PageRoute.CLOCK)return;
-     if(finished!=null&&city==Weather.city(VoiceService.prefs(context).getInt(Weather.CITY,0)))cached=finished;
+     if(finished!=null&&city==Weather.city(cityChoice.getAsInt()))cached=finished;
      clockTick();
     });
    });

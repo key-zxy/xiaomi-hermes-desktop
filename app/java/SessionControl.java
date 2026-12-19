@@ -11,6 +11,15 @@ public final class SessionControl {
     public static void request(String command) {
         if((active && ("interrupt".equals(command)||"end".equals(command))) || (!active && "wake".equals(command)))pending.updateAndGet(old->"end".equals(old)?old:command);
     }
+    /** Second screen tap ends the live turn, or retracts an idle tap not yet consumed. */
+    public static boolean stopFromScreenTap() {
+        if (active) {
+            request("end");
+            return true;
+        }
+        String queued=pending.get();
+        return "wake".equals(queued) && pending.compareAndSet(queued,null);
+    }
     static String poll() {return pending.getAndSet(null);}
     static void clear() {pending.set(null);active=false;speaking=false;}
 }

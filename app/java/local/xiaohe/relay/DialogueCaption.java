@@ -6,8 +6,21 @@ final class DialogueCaption {
  int side, visible;
  String text="";
  long entered, tick, hideAt=Long.MAX_VALUE;
- long audioFrames;
- private double credit;
+ private static final long FRAMES_PER_UNIT=3450;
+ private long played, received, total=-1, anchorFrames;
+ private double credit, totalUnits, visibleUnits, anchorUnits;
+ private static double weight(int cp){
+  if(Character.isWhitespace(cp))return .20;
+  switch(Character.getType(cp)){
+   case Character.DASH_PUNCTUATION: case Character.START_PUNCTUATION:
+   case Character.END_PUNCTUATION: case Character.OTHER_PUNCTUATION:
+   case Character.INITIAL_QUOTE_PUNCTUATION: case Character.FINAL_QUOTE_PUNCTUATION:return .48;
+   default:return cp<128&&Character.isLetter(cp)?.36:1.;
+  }
+ }
+ private static double units(String value,int end){
+  double w=0;for(int at=0;at<end;){int cp=value.codePointAt(at);w+=weight(cp);at+=Character.charCount(cp);}return w;
+ }
  private int stablePrefix(String next){
   int i=0,limit=Math.min(visible,next.length());
   while(i<limit){
@@ -24,15 +37,25 @@ final class DialogueCaption {
   boolean first=text.isEmpty();
   visible=stablePrefix(next);
   text=next;
+  if(side==REPLY){totalUnits=units(text,text.length());visibleUnits=units(text,visible);}
   // Incoming recognition is already spoken, so show its latest words quickly.
   if(first&&side==USER)visible=text.offsetByCodePoints(0,Math.min(2,text.codePointCount(0,text.length())));
   hideAt=Long.MAX_VALUE;
  }
- void progress(long frames){audioFrames=Math.max(audioFrames,frames);}
+ void progress(long rendered,long queued,boolean sealed){
+  if(side!=REPLY||rendered<0||queued<rendered)return;
+  received=Math.max(received,queued);
+  if(sealed&&total<0){
+   // AUDIO_END tells us the exact utterance length, usually a fraction of a
+   // second before the local sound drains. Re-time just the remaining text.
+   total=received;anchorFrames=played;anchorUnits=visibleUnits;
+  }
+  played=Math.max(played,Math.min(rendered,total<0?received:total));
+ }
  void drained(long now){
   if(side==REPLY){visible=text.length();hideAt=now+2300;}
  }
- void clear(){side=visible=0;text="";audioFrames=0;credit=0;hideAt=Long.MAX_VALUE;}
+ void clear(){side=visible=0;text="";played=received=anchorFrames=0;total=-1;credit=visibleUnits=anchorUnits=totalUnits=0;hideAt=Long.MAX_VALUE;}
  void advance(long now){
   if(now>=hideAt){clear();return;}
   if(side==0)return;
@@ -40,11 +63,21 @@ final class DialogueCaption {
   if(visible>=text.length())return;
   if(side==USER){
    credit+=elapsed/19.;
-  }else if(audioFrames>0){
-   // Pace against PCM actually played, not network arrivals or the model's token speed.
-   int shown=text.codePointCount(0,visible);
-   credit=Math.min(Math.max(0,audioFrames/2800.-shown+1),elapsed/18.+1);
-  }else return;
+  }else{
+   if(played==0)return;
+   // No word marks are carried by the PCM stream. Follow the rendered sample
+   // count, not the packet arrival or wall clock, and never show the whole
+   // line ahead of an unfinished utterance whose total length is unknown.
+   double target=total>=0
+      ? anchorUnits+(totalUnits-anchorUnits)*(played-anchorFrames)/Math.max(1,total-anchorFrames)
+      : Math.min(Math.max(0,totalUnits-weight(text.codePointBefore(text.length()))),played/(double)FRAMES_PER_UNIT);
+   while(visible<text.length()){
+    int cp=text.codePointAt(visible);double step=weight(cp);
+    if(visibleUnits+step>target+1e-6)break;
+    visible+=Character.charCount(cp);visibleUnits+=step;
+   }
+   return;
+  }
   int add=Math.min((int)credit,text.codePointCount(visible,text.length()));
   if(add>0){visible=text.offsetByCodePoints(visible,add);credit-=add;}
   if(visible==text.length())credit=0;

@@ -11,8 +11,8 @@ public final class FaceBus {
  static void refreshCaption(){if(target!=null)target.event("caption",null,null,0);}
  static void clearCaption(){caption.clear();replyId=-1;refreshCaption();}
  public static void resetCaption(){ui.post(FaceBus::clearCaption);}
- public static void replyProgress(long frames){ui.post(()->{
-  if(!blocked&&activeVoice!=0&&caption.side==DialogueCaption.REPLY){caption.progress(frames);refreshCaption();}
+ public static void replyProgress(long rendered,long queued,boolean sealed){ui.post(()->{
+  if(!blocked&&activeVoice!=0&&caption.side==DialogueCaption.REPLY){caption.progress(rendered,queued,sealed);refreshCaption();}
  });}
  public static void replyDrained(){ui.post(()->{
   if(caption.side==DialogueCaption.REPLY){caption.drained(SystemClock.uptimeMillis());refreshCaption();}
@@ -59,7 +59,7 @@ public final class FaceBus {
   final String t=src.substring(0,Math.min(src.length(),1600)).trim();
   ui.post(()->{if(!blocked&&(!"standby".equals(s)||!"timeout".equals(state))){
    if("speaking".equals(s)&&activeVoice!=0&&!t.isEmpty()&&replyId!=id){
-    replyId=id;caption.update(DialogueCaption.REPLY,t,SystemClock.uptimeMillis());refreshCaption();
+    caption.clear();replyId=id;caption.update(DialogueCaption.REPLY,t,SystemClock.uptimeMillis());refreshCaption();
    }else if("standby".equals(s)||"offline".equals(s)||"timeout".equals(s))clearCaption();
    publish(s,"");
   }});

@@ -2,6 +2,7 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.AudioManager;
+import local.xiaohe.relay.DeviceProfile;
 import local.xiaohe.relay.VoicePhase;
 import local.xiaohe.relay.WakePrompt;
 import android.os.SystemClock;
@@ -20,6 +21,10 @@ import org.json.JSONObject;
 
 /** Finite manual endpoint over a token-authenticated private LAN connection. */
 public final class AudioEndpoint {
+    private static void closeSocket(Socket socket) {
+        try { socket.close(); } catch (java.io.IOException ignored) {}
+        finally {if(SessionControl.socket==socket)SessionControl.socket=null;}
+    }
     static JSONObject config(String path) throws Exception {
         File file = new File(path);
         if (file.length() > 4096) throw new IllegalArgumentException("Config too large");
@@ -31,9 +36,9 @@ public final class AudioEndpoint {
         return new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
     }
     static void session(String configFile, final AudioRecord capture,final byte[] onset) throws Exception {
-        session(config(configFile),capture,onset,false);
+        session(config(configFile),CaptureInput.wrapStarted(capture),onset,false);
     }
-    static void session(JSONObject cfg, final AudioRecord capture,final byte[] onset,boolean spokenWake) throws Exception {
+    static void session(JSONObject cfg, final CaptureInput capture,final byte[] onset,boolean spokenWake) throws Exception {
         int seconds = cfg.getInt("seconds");
         String host = cfg.getString("host");
         if (!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) throw new IllegalArgumentException("IPv4 address required");
@@ -42,10 +47,12 @@ public final class AudioEndpoint {
             throw new IllegalArgumentException("Finite private-network session required");
         PcmPlayer.context();
         final long connectedAt=SystemClock.elapsedRealtime();
-        final Socket socket = new Socket(); SessionControl.socket=socket; socket.setTcpNoDelay(true);
+        final Socket socket = new Socket(); SessionControl.socket=socket;
         final DataInputStream in;
         final DataOutputStream out;
         try {
+        if(!SessionControl.enabled){closeSocket(socket);return;}
+        socket.setTcpNoDelay(true);
         socket.connect(new InetSocketAddress(cfg.getString("host"), cfg.getInt("port")), 5000);
         socket.setSoTimeout(15000);
         in = new DataInputStream(socket.getInputStream());
@@ -56,14 +63,16 @@ public final class AudioEndpoint {
         if (in.readUnsignedByte() != 3 || !"ready".equals(new JSONObject(new String(Wire.body(in), StandardCharsets.UTF_8)).getString("type")))
             throw new IllegalStateException("Relay did not become ready");
         android.util.Log.i("XiaoheTurn","relay_ready elapsed_ms="+(SystemClock.elapsedRealtime()-connectedAt));
-        } catch(Exception e) {socket.close();throw e;}
-        if(!SessionControl.enabled){socket.close();return;}
+        } catch(Exception e) {closeSocket(socket);throw e;}
+        if(!SessionControl.enabled){closeSocket(socket);return;}
         socket.setSoTimeout(seconds==0?45000:(seconds + 20) * 1000);
-        int captureMin = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-        int playMin = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (captureMin <= 0 || playMin <= 0) throw new IllegalStateException("Audio format unavailable");
-        final AudioTrack playback = new AudioTrack(AudioManager.STREAM_MUSIC,24000,
-                AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(playMin,9600),AudioTrack.MODE_STREAM);
+        final AudioTrack playback;
+        try {
+            int playMin = AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (playMin <= 0) throw new IllegalStateException("Playback format unavailable");
+            playback = new AudioTrack(AudioManager.STREAM_MUSIC,24000,
+                    AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(playMin,9600),AudioTrack.MODE_STREAM);
+        } catch (RuntimeException unavailable) { closeSocket(socket);throw unavailable; }
         final AtomicBoolean running = new AtomicBoolean(true);
         final java.util.concurrent.atomic.AtomicReference<Class<?>> transportFailure=new java.util.concurrent.atomic.AtomicReference<>();
         final AtomicBoolean discard = new AtomicBoolean(false);
@@ -73,11 +82,28 @@ public final class AudioEndpoint {
         android.util.Log.i("XiaoheTurn","interrupt_mode="+(interruptEnabled?"wake_word":"off"));
         final AtomicLong framesWritten = new AtomicLong();
         final Object outputLock=new Object();
+        // Read the rendered playback head even while the next network packet
+        // is late. While paused/underrun, the head itself stops advancing.
+        final class CaptionClock {
+            long base, last=-1;
+            boolean active, sealed;
+            void begin(){base=framesWritten.get();last=-1;active=true;sealed=false;}
+            void markEnd(){if(active){sealed=true;sample(true);}}
+            void stop(){active=false;}
+            void sample(boolean force){
+                if(!active||discard.get())return;
+                long queued=Math.max(0,framesWritten.get()-base);
+                long rendered=Math.max(0,Math.min(queued,(playback.getPlaybackHeadPosition() & 0xffffffffL)-base));
+                if(force||rendered>0&&(last<0||rendered-last>=840)){
+                    last=rendered;local.xiaohe.relay.FaceBus.replyProgress(rendered,queued,sealed);
+                }
+            }
+        }
+        final CaptionClock captions=new CaptionClock();
         SessionControl.active=true;
         Thread receiver = new Thread(new Runnable() {
             public void run() {
                 int replyUnderrunStart=-1;
-                long replyBase=0,lastCaptionFrame=-2400;
                 try {
                     while (running.get()) {
                         int kind = in.readUnsignedByte(); byte[] bytes = Wire.body(in);
@@ -85,7 +111,7 @@ public final class AudioEndpoint {
                             if(discard.get())continue;
                             if(!audible.getAndSet(true)){
                                 replyUnderrunStart=playback.getUnderrunCount();
-                                replyBase=framesWritten.get();lastCaptionFrame=-2400;
+                                synchronized(outputLock){if(!discard.get())captions.begin();}
                             }
                             SessionControl.speaking=true;
                             if (bytes.length % 2 != 0) throw new IllegalStateException("Misaligned output");
@@ -109,14 +135,10 @@ public final class AudioEndpoint {
                                 // Keep the audio lock short; UI updates do not hold it.
                                 if(n==0)SystemClock.sleep(5);
                             }
-                            long played=(playback.getPlaybackHeadPosition() & 0xffffffffL)-replyBase;
-                            if(played-lastCaptionFrame>=2160){
-                                lastCaptionFrame=played;
-                                local.xiaohe.relay.FaceBus.replyProgress(played);
-                            }
                         } else if (kind == 5) {
                             if(discard.get())continue;
                             int seq = new JSONObject(new String(bytes,StandardCharsets.UTF_8)).getInt("sequence");
+                            synchronized(outputLock){captions.markEnd();}
                             long deadline = SystemClock.elapsedRealtime() + 3000;
                             while (running.get() && !discard.get() && (playback.getPlaybackHeadPosition() & 0xffffffffL) < framesWritten.get()
                                     && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(10);
@@ -127,14 +149,17 @@ public final class AudioEndpoint {
                                 android.util.Log.i("XiaoheTurn","reply_audio_drained underruns="+Math.max(0,playback.getUnderrunCount()-replyUnderrunStart));
                                 replyUnderrunStart=-1;
                             }
-                            local.xiaohe.relay.FaceBus.replyDrained();
+                            synchronized(outputLock) {
+                                if(discard.get())continue;
+                                captions.sample(true);captions.stop();
+                                local.xiaohe.relay.FaceBus.replyDrained();
+                            }
                             if(audible.getAndSet(false))acousticTail.set(SystemClock.elapsedRealtime()+95);
                             Wire.send(out,6,("{\"sequence\":"+seq+"}").getBytes(StandardCharsets.UTF_8));
                             SessionControl.speaking=false;
                         } else if(kind==8) {
                             replyUnderrunStart=-1;
-                            local.xiaohe.relay.FaceBus.resetCaption();
-                            synchronized(outputLock){playback.pause();playback.flush();framesWritten.set(0);playback.setVolume(1f);playback.play();processing.set(false);audible.set(false);discard.set(false);}SessionControl.speaking=false;
+                            synchronized(outputLock){captions.stop();local.xiaohe.relay.FaceBus.resetCaption();playback.pause();playback.flush();framesWritten.set(0);playback.setVolume(1f);playback.play();processing.set(false);audible.set(false);discard.set(false);}SessionControl.speaking=false;
                         } else if (kind == 9) {
                             running.set(false);
                         } else if (kind == 4) {
@@ -148,7 +173,8 @@ public final class AudioEndpoint {
                                 String state=update.optString("state");
                                 if("speaking".equals(state)){
                                     JSONObject cur=update.optJSONObject("current");
-                                    speaksWakeWord.set(cur!=null && VoiceTurnPolicy.mentionsWake(cur.optString("assistant")));
+                                    KwsEngine keyword=SessionControl.engine;
+                                    speaksWakeWord.set(cur!=null && keyword!=null && keyword.mentionsWake(cur.optString("assistant")));
                                 }else if("listening".equals(state))speaksWakeWord.set(false);
                                 processing.set(VoicePhase.processing(state)||"timeout".equals(state));SessionControl.speaking="speaking".equals(state);
                                 UiBridge.update(update);
@@ -173,17 +199,19 @@ public final class AudioEndpoint {
         }); watchdog.setDaemon(true); if(seconds>0)watchdog.start();
         WakePrompt.Cue cue=null;
         try {
-            if (capture.getState() != AudioRecord.STATE_INITIALIZED || capture.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING
+            if (!capture.recording()
                     || playback.getState() != AudioTrack.STATE_INITIALIZED)
                 throw new IllegalStateException("Audio initialization failed");
             playback.play(); receiver.start();
             long deadline = seconds==0?Long.MAX_VALUE:SystemClock.elapsedRealtime() + seconds * 1000L;
             short[] pcm = new short[640];
             double previousInput=0,previousOutput=0,alpha=Math.exp(-2*Math.PI*60/16000);
+            final double keywordGain=DeviceProfile.speakerMicrophone(PcmPlayer.appContext)?12:1.5;
             long lastInterrupt=-5000,lastMicDraw=-1000;boolean lastBusy=false;
             final local.xiaohe.relay.MicrophoneMeter micMeter=new local.xiaohe.relay.MicrophoneMeter();
             VoiceTurnPolicy.Prefix pendingAudio=new VoiceTurnPolicy.Prefix(1200);
-            boolean cuePending=spokenWake&&WakePrompt.mayPlayAtWake(PcmPlayer.appContext);
+            boolean cuePending=(spokenWake||!local.xiaohe.relay.DeviceProfile.isLx04(PcmPlayer.appContext))
+                    &&WakePrompt.mayPlayAtWake(PcmPlayer.appContext);
             VoiceTurnPolicy.WakeWindow lead=cuePending?new VoiceTurnPolicy.WakeWindow(8):null;
             long leadUntil=SystemClock.elapsedRealtime()+LocalBarge.LEAD_MS;
             boolean firstInput=false;
@@ -197,7 +225,7 @@ public final class AudioEndpoint {
                 if(command!=null) {
                     boolean wasAudible=audible.getAndSet(false);
                     synchronized(outputLock) {
-                        discard.set(true);playback.pause();playback.flush();framesWritten.set(0);playback.setVolume(1f);playback.play();
+                        discard.set(true);captions.stop();local.xiaohe.relay.FaceBus.resetCaption();playback.pause();playback.flush();framesWritten.set(0);playback.setVolume(1f);playback.play();
                     }
                     if(wasAudible)acousticTail.set(now+140);
                     SessionControl.speaking=false;processing.set(false);
@@ -206,7 +234,8 @@ public final class AudioEndpoint {
                     if("end".equals(command)){running.set(false);break;}
                     lastInterrupt=now;
                 }
-                int count = capture.read(pcm,0,pcm.length,AudioRecord.READ_NON_BLOCKING);
+                synchronized(outputLock){captions.sample(false);}
+                int count = capture.readStereo(pcm);
                 if (count < 0) throw new IllegalStateException("Capture read failed: " + count);
                 if (count == 0) {SystemClock.sleep(5);continue;}
                 if (count % 2 != 0) throw new IllegalStateException("Incomplete stereo frame");
@@ -254,7 +283,7 @@ public final class AudioEndpoint {
                     for(int i=0;i<mono.length;i++) {
                         double sample=pcm[2*i],filtered=alpha*(previousOutput+sample-previousInput);
                         previousInput=sample;previousOutput=filtered;
-                        mono[i]=(float)(Math.max(-32768,Math.min(32767,filtered*12))/32768.0);
+                        mono[i]=(float)(Math.max(-32768,Math.min(32767,filtered*keywordGain))/32768.0);
                     }
                     if(SessionControl.engine.feed(mono) && !(sound && speaksWakeWord.get())){
                         android.util.Log.i("XiaoheTurn","interrupt=wake_word");
@@ -280,10 +309,9 @@ public final class AudioEndpoint {
             if(running.get()) Wire.send(out,9,new byte[0]);
         } finally {
             if(cue!=null)cue.close();
-            running.set(false); socket.close();
+            running.set(false); closeSocket(socket);
             SessionControl.clear();
-            SessionControl.socket=null;
-            try { playback.stop(); } finally { playback.release(); }
+            synchronized(outputLock){captions.stop();try { playback.stop(); } finally { playback.release(); }}
             receiver.join(1000);
         }
         Class<?> transportType=transportFailure.get();

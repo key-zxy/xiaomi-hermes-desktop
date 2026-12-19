@@ -33,6 +33,7 @@ import java.util.concurrent.Executors;
 final class AppDrawer extends FrameLayout {
  private static final int BG=0xff111115,TEXT=0xfff3e6d9,SUB=0xffbaaca0,DIM=0xff483b36;
  private final Activity owner;
+ private final boolean speaker;
  private final Handler ui;
  private final Runnable close;
  private final ExecutorService loader=Executors.newSingleThreadExecutor();
@@ -50,19 +51,19 @@ final class AppDrawer extends FrameLayout {
   App(ComponentName target,String label,Drawable icon){this.target=target;this.label=label;this.icon=icon;}
  }
  AppDrawer(Activity owner,Handler ui,Runnable close){
-  super(owner);this.owner=owner;this.ui=ui;this.close=close;setBackgroundColor(BG);setClickable(true);
+  super(owner);this.owner=owner;this.speaker=DeviceProfile.isLx04(owner);this.ui=ui;this.close=close;setBackgroundColor(BG);setClickable(true);
   LinearLayout stack=new LinearLayout(owner);stack.setOrientation(LinearLayout.VERTICAL);stack.setPadding(dp(21),0,dp(21),dp(10));
   addView(stack,new LayoutParams(-1,-1));
   FrameLayout pull=new FrameLayout(owner);pull.setFocusable(true);pull.setContentDescription("收起应用列表");
   View dash=new View(owner);dash.setBackground(shape(DIM,2));
   pull.addView(dash,new LayoutParams(dp(37),dp(3),Gravity.CENTER));
-  stack.addView(pull,new LinearLayout.LayoutParams(-1,dp(31)));pull.setOnClickListener(v->close.run());
+  stack.addView(pull,new LinearLayout.LayoutParams(-1,dp(speaker?31:48)));pull.setOnClickListener(v->close.run());
   LinearLayout head=new LinearLayout(owner);head.setGravity(Gravity.CENTER_VERTICAL);
   TextView title=label("应用",25,TEXT,"sans-serif-medium");head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
   count=label("",12,SUB,"sans-serif");head.addView(count);
   stack.addView(head,new LinearLayout.LayoutParams(-1,dp(39)));
   FrameLayout body=new FrameLayout(owner);stack.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-  grid=new GridView(owner);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(90));
+  grid=new GridView(owner);grid.setNumColumns(GridView.AUTO_FIT);grid.setColumnWidth(dp(speaker?90:74));
   grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);grid.setGravity(Gravity.CENTER);
   grid.setHorizontalSpacing(dp(4));grid.setVerticalSpacing(dp(5));grid.setPadding(0,dp(7),0,dp(4));grid.setClipToPadding(false);
   grid.setAdapter(adapter);grid.setOnItemClickListener((parent,v,pos,id)->{if(open&&pos>=0&&pos<apps.size())launch(apps.get(pos));});
@@ -147,10 +148,10 @@ final class AppDrawer extends FrameLayout {
   final TextView title;
   Tile(){
    super(owner);setOrientation(VERTICAL);setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);setPadding(dp(2),dp(5),dp(2),0);
-   setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(78)));
+   setLayoutParams(new android.widget.AbsListView.LayoutParams(-1,dp(speaker?78:94)));
    icon=new ImageView(owner);icon.setScaleType(ImageView.ScaleType.FIT_CENTER);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-   addView(icon,new LinearLayout.LayoutParams(dp(41),dp(41)));
-   title=label("",12,TEXT,"sans-serif");title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);title.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+   addView(icon,new LinearLayout.LayoutParams(dp(speaker?41:46),dp(speaker?41:46)));
+   title=label("",speaker?12:13,TEXT,"sans-serif");title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);title.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
    LinearLayout.LayoutParams textLp=new LinearLayout.LayoutParams(-1,0,1);textLp.topMargin=dp(6);addView(title,textLp);
   }
  }
