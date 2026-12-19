@@ -110,8 +110,8 @@ public final class FaceScene {
    // Radius shrinks with the eyelid, avoiding a squared blink or distorted corner.
    p.eye(400+val[0]+(i==0?-96:96),y,78,h,Math.min(29,h*.5),(st==4||st==5)?DIM:AMBER);
   }
-  String line=st==4?(caption.isEmpty()?"麦克风已关闭 · 左滑配置开启":caption):
-   st==5?(caption.isEmpty()?"未连接 · 左滑检查配置":caption):showMeter()?"正在听":(st==2||st==3)?caption:"";
+  String line=st==4?(caption.isEmpty()?"麦克风已关闭 · 长按打开设置":caption):
+   st==5?(caption.isEmpty()?"未连接 · 长按检查设置":caption):showMeter()?"正在听":(st==2||st==3)?caption:"";
   if(!line.isEmpty())p.text(line,406,CAPTION);
   if(showMeter()){
    // Five rounded marks, no horizontal track or metronome.

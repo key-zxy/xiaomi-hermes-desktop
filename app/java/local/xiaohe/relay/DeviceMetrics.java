@@ -2,15 +2,19 @@ package local.xiaohe.relay;
 
 import android.app.ActivityManager;
 import android.content.Context;
-import android.os.Build;
+import android.os.HardwarePropertiesManager;
+import android.os.Process;
+import android.os.SystemClock;
 import android.os.Environment;
 import android.os.StatFs;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** Best effort, no root or shell; labels never substitute process CPU or battery temperature for SoC. */
+/** Best effort, no root or shell. Process CPU is explicitly labeled, battery is not a SoC sensor. */
 final class DeviceMetrics {
  final String cpu, cpuDetail, memory, memoryDetail, storage, storageDetail, temperature, temperatureDetail;
  final int cpuPercent, memoryPercent, storagePercent;
@@ -20,13 +24,24 @@ final class DeviceMetrics {
  }
  static final class Reader {
   private long[] prior;
+  private long lastWall=-1,lastCpu=-1;
   DeviceMetrics sample(Context context) {
    int cp=-1,mp=-1,sp=-1;
    String ram="—", ramD="无法读取系统内存",disk="—",diskD="无法读取内部储存",temp="—",tempD="系统未开放芯片传感器";
    long[] times=cpuTimes(read("/proc/stat"));if(times!=null&&prior!=null)cp=busy(prior,times);prior=times;
+   int cores=Math.max(1,Runtime.getRuntime().availableProcessors());
+   long wall=SystemClock.elapsedRealtime(), self=Process.getElapsedCpuTime();
+   int appCPU=processShare(lastCpu,lastWall,self,wall,cores);lastCpu=self;lastWall=wall;
+   String cpuD=cp>=0?"系统负载 · "+cores+" 核":"正在采样";
    String cpu=cp>=0?cp+"%":"—";
-   int cores=Runtime.getRuntime().availableProcessors();
-   String cpuD=cp>=0?"系统负载 · "+cores+" 核":times!=null?"采样中 · "+cores+" 核":"读不到系统负载 · "+cores+" 核";
+   if(times==null){
+    if(appCPU>=0){cp=appCPU;cpu=cp+"%";cpuD="小赫进程 · 占 "+cores+" 核总容量";}
+    else{
+     String freq=frequency(read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq"));
+     if(freq!=null){cpu=freq;cpuD="第 1 核实时频率 · 非负载";}
+     else cpuD=lastCpu>=0?"小赫进程 · 正在采样":"系统负载不可读";
+    }
+   }
    try{
     ActivityManager.MemoryInfo info=new ActivityManager.MemoryInfo();
     ((ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
@@ -46,8 +61,35 @@ final class DeviceMetrics {
     }
     if(found){temp=Math.round(max)+" °C";tempD="CPU / SoC 传感器最高值";}
    }catch(RuntimeException ignored){}
+   if("—".equals(temp))try{
+    HardwarePropertiesManager h=(HardwarePropertiesManager)context.getSystemService(Context.HARDWARE_PROPERTIES_SERVICE);
+    if(h!=null){
+     float[] sensors=h.getDeviceTemperatures(HardwarePropertiesManager.DEVICE_TEMPERATURE_CPU,HardwarePropertiesManager.TEMPERATURE_CURRENT);
+     double top=-100;
+     if(sensors!=null)for(float sensor:sensors)if(sensor>=-20f&&sensor<=125f&&sensor!=0f)top=Math.max(top,sensor);
+     if(top>=-20){temp=Math.round(top)+" °C";tempD="Android CPU 温度";}
+    }
+   }catch(RuntimeException ignored){}
+   DeviceSnapshot sample=readSnapshot(context,wall/1000);
+   if(sample!=null){
+    cp=(sample.cpuTenths+5)/10;
+    cpu=String.format(Locale.ROOT,"%.1f%%",sample.cpuTenths/10d);
+    cpuD="整机负载 · LX04 只读采样";
+    temp=String.format(Locale.ROOT,"%.1f °C",sample.cpuMilliC/1000d);
+    tempD="CPU 芯片 · LX04 只读采样";
+   }
    return new DeviceMetrics(cpu,cpuD,cp,ram,ramD,mp,disk,diskD,sp,temp,tempD);
   }
+ }
+ private static DeviceSnapshot readSnapshot(Context context,long seconds){
+  try{
+   File dir=context.getExternalFilesDir(null);if(dir==null)return null;
+   File file=new File(dir,DeviceSnapshot.FILE_NAME);if(!file.isFile()||file.length()>DeviceSnapshot.LIMIT)return null;
+   byte[] bytes=new byte[DeviceSnapshot.LIMIT+1];int len=0;
+   try(FileInputStream in=new FileInputStream(file)){int n;while(len<bytes.length&&(n=in.read(bytes,len,bytes.length-len))>0)len+=n;}
+   if(len>DeviceSnapshot.LIMIT)return null;
+   return DeviceSnapshot.parse(new String(bytes,0,len,StandardCharsets.US_ASCII),seconds);
+  }catch(Exception ignored){return null;}
  }
  private static String read(String path){try(BufferedReader r=new BufferedReader(new FileReader(path))){return r.readLine();}catch(Exception e){return null;}}
  static long[] cpuTimes(String line){
@@ -61,6 +103,15 @@ final class DeviceMetrics {
  }
  static int busy(long[] before,long[] after){
   long total=after[0]-before[0],idle=after[1]-before[1];return total>0&&idle>=0&&idle<=total?percent(total-idle,total):-1;
+ }
+ static int processShare(long lastCpu,long lastWall,long cpu,long wall,int cores){
+  if(lastCpu<0||lastWall<0||cpu<lastCpu||wall<=lastWall||cores<1)return -1;
+  return (int)Math.round(100d*Math.min(1d,(cpu-lastCpu)/((double)(wall-lastWall)*cores)));
+ }
+ static String frequency(String value){
+  if(value==null)return null;
+  try{long khz=Long.parseLong(value.trim());return khz>=100_000&&khz<=10_000_000?String.format(Locale.ROOT,"%.2f GHz",khz/1_000_000d):null;}
+  catch(NumberFormatException e){return null;}
  }
  static int percent(long used,long total){return total<=0?-1:(int)Math.round(100d*Math.min(total,Math.max(0,used))/total);}
  static Double celsius(String value){

@@ -31,11 +31,11 @@ public final class FaceActivity extends Activity {
  void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
  @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
- web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑配置，右滑时钟。");
+ web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑看时钟，长按打开设置。");
  deck=new FrameLayout(this);deck.setBackgroundColor(BG);
- route=new PageRoute(VoiceService.prefs(this).getInt("start_page",PageRoute.FACE));
+ route=new PageRoute(PageRoute.startupPage(VoiceService.prefs(this).getInt("start_page",2)));
  if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
- dashboard=new Dashboard(this,main);
+ dashboard=new Dashboard(this,main,this::manualPage);
  facePage=new FrameLayout(this);facePage.addView(web,new FrameLayout.LayoutParams(-1,-1));
  endVoice=action("结束对话",false);endVoice.setTextSize(12);endVoice.setVisibility(View.GONE);
  FrameLayout.LayoutParams endLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);endLp.setMargins(0,0,dp(12),dp(9));
@@ -66,10 +66,10 @@ public final class FaceActivity extends Activity {
    case MotionEvent.ACTION_POINTER_DOWN:
     swipe.cancel();if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_MOVE:
-    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),route.current>PageRoute.DEVICE,route.current<PageRoute.CONFIG)){cancelChildTouch(e);swipeCaptured=true;}
+    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),route.current>PageRoute.FACE,route.current<PageRoute.CONFIG)){cancelChildTouch(e);swipeCaptured=true;}
     if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_UP:{
-    int direction=swipe.up(e.getX(),e.getY(),route.current>PageRoute.DEVICE,route.current<PageRoute.CONFIG);
+    int direction=swipe.up(e.getX(),e.getY(),route.current>PageRoute.FACE,route.current<PageRoute.CONFIG);
     if(direction!=SwipeRoute.NONE){if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;manualPage(route.current-direction);return true;}
     if(swipeCaptured){swipeCaptured=false;return true;}break;
    }
@@ -189,9 +189,9 @@ public final class FaceActivity extends Activity {
  }
  void settings(){manualPage(PageRoute.CONFIG);}
  private GradientDrawable surface(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
- private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);return v;}
+ private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(android.graphics.Typeface.create("sans-serif",0));v.setIncludeFontPadding(false);return v;}
  private Button action(String title,boolean primary){
-  Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?BG:TEXT);
+  Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?BG:TEXT);b.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
   b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x28ffffff),surface(primary?ACCENT:0xff2b2730,16),null));
   b.setMinHeight(dp(44));b.setPadding(dp(15),0,dp(15),0);return b;
  }
@@ -214,14 +214,14 @@ public final class FaceActivity extends Activity {
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);
   page.setFocusableInTouchMode(true);page.setPadding(dp(22),dp(8),dp(22),dp(8));
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header,new LinearLayout.LayoutParams(-1,-2));
-  TextView title=label("桌面配置",24,TEXT);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-  Button back=action("‹  返回主页",false);header.addView(back);back.setOnClickListener(v->manualPage(PageRoute.FACE));
-  TextView tip=label("右滑返回主页",12,SUB);tip.setPadding(0,dp(3),0,dp(8));page.addView(tip);
+  TextView title=label("桌面设置",24,TEXT);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  Button back=action("‹  小赫",false);header.addView(back);back.setOnClickListener(v->manualPage(PageRoute.FACE));
+  TextView tip=label("右滑查看设备",12,SUB);tip.setPadding(0,dp(3),0,dp(8));page.addView(tip);
   ScrollView sv=new ScrollView(this);sv.setFillViewport(false);sv.setClipToPadding(false);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,dp(2),0,dp(6));sv.addView(body);
   LinearLayout display=section(body,"主页与天气");
   SharedPreferences preferences=VoiceService.prefs(this);
-  displayChoice(display,"初始显示",new String[]{"设备","时钟与天气","小赫"},preferences.getInt("start_page",PageRoute.FACE),index->preferences.edit().putInt("start_page",index).apply());
+  displayChoice(display,"初始显示",new String[]{"小赫","时钟与天气","设备"},PageRoute.startupPage(preferences.getInt("start_page",2)),index->preferences.edit().putInt("start_page",PageRoute.startupPreference(index)).apply());
   displayChoice(display,"天气城市",Weather.CITIES,Weather.city(preferences.getInt(Weather.CITY,0)),index->{
    preferences.edit().putInt(Weather.CITY,index).apply();dashboard.changedWeather();
   });

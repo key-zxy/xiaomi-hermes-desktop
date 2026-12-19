@@ -16,9 +16,9 @@ public final class FaceBus {
  static void publish(String s,String t){state=s;text=t; if(target!=null)target.event("ui",s,t,0);}
  public static void local(String raw){ui.post(()->{if(blocked)return; switch(raw){
  case "connecting": publish("waking","");break;
- case "error":case "offline": publish("offline","未连上 Hermes · 左滑检查连接");break;
+ case "error":case "offline": publish("offline","未连上 Hermes · 长按检查设置");break;
  case "permission": publish("muted","需要麦克风权限 · 轻触授权");break;
- case "setup": publish("offline","左滑配置 Hermes 连接");break;
+ case "setup": publish("offline","长按设置 Hermes 连接");break;
  default:publish("standby","");}});}
  public static void relay(JSONObject p){String s=p.optString("state","");JSONObject c=p.optJSONObject("current");
  String src=c==null?"":("speaking".equals(s)?c.optString("assistant"):"thinking".equals(s)?c.optString("user"):"");final String t=src.substring(0,Math.min(src.length(),300));
