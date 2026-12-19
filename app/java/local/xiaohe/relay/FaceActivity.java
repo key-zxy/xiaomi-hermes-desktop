@@ -1,0 +1,199 @@
+package local.xiaohe.relay;
+import android.app.*;import android.os.*;import android.content.*;import android.content.pm.PackageManager;import android.Manifest;import android.view.*;import android.widget.*;import android.text.InputType;import android.graphics.Rect;import android.graphics.drawable.GradientDrawable;import android.view.inputmethod.InputMethodManager;import java.io.*;import org.json.*;
+public final class FaceActivity extends Activity {
+ EyesView web;boolean ready;GestureDetector gestures;
+ private FrameLayout deck;
+ private View configPage;
+ private boolean configOpen, pageChanging, swipeCaptured;
+ private SwipeRoute swipe;
+ private static final int BG=0xff111115,SURFACE=0xff1b1a20,TEXT=0xfff3e6d9,SUB=0xffc7b6a7,ACCENT=0xffffcd91;
+
+ private static final int PICK_WAKE_RESPONSE=171;
+ private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+ private android.os.CancellationSignal promptImport;
+ private WakePrompt.Playback promptPreview;
+ private long previewRequest;
+ private Runnable refreshWakePrompt;
+
+ void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null)web.state(state,text);}
+ void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
+ void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
+ @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
+ web=new EyesView(this);ready=true;web.setContentDescription("小赫。轻触唤醒或打断。左滑或长按打开配置，可切换麦克风。");
+ deck=new FrameLayout(this);deck.setBackgroundColor(BG);deck.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(deck);
+ swipe=new SwipeRoute(ViewConfiguration.get(this).getScaledTouchSlop(),dp(56));
+ getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+ gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+ public boolean onDown(MotionEvent e){return true;}public void onLongPress(MotionEvent e){settings();}
+ public boolean onSingleTapUp(MotionEvent e){if(VoiceService.prefs(FaceActivity.this).getBoolean("mute",false))return true;
+ else if(!new File(getFilesDir(),"service-config.json").isFile())settings();else if(!VoiceService.permitted(FaceActivity.this))permit();
+ else if("speaking".equals(FaceBus.state)||"thinking".equals(FaceBus.state))VoiceService.control("interrupt");else if(!"listening".equals(FaceBus.state)&&!"waking".equals(FaceBus.state))VoiceService.control("wake");return true;}});
+ web.setOnTouchListener((v,e)->{if(!configOpen)gestures.onTouchEvent(e);return true;});}
+ private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ private boolean isEditingAt(View v,float x,float y){
+  if(v.getVisibility()!=View.VISIBLE)return false;
+  if(v instanceof EditText){Rect r=new Rect();return v.getGlobalVisibleRect(r)&&r.contains((int)x,(int)y);}
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=g.getChildCount()-1;i>=0;i--)if(isEditingAt(g.getChildAt(i),x,y))return true;}
+  return false;
+ }
+ @Override public boolean dispatchTouchEvent(MotionEvent e){
+  if(swipe==null||deck==null)return super.dispatchTouchEvent(e);
+  if(pageChanging)return true;
+  switch(e.getActionMasked()){
+   case MotionEvent.ACTION_DOWN:
+    swipeCaptured=false;swipe.down(e.getX(),e.getY(),!configOpen||!isEditingAt(configPage,e.getRawX(),e.getRawY()));break;
+   case MotionEvent.ACTION_POINTER_DOWN:
+    swipe.cancel();if(swipeCaptured)return true;break;
+   case MotionEvent.ACTION_MOVE:
+    if(!swipeCaptured&&swipe.move(e.getX(),e.getY(),configOpen)){cancelChildTouch(e);swipeCaptured=true;}
+    if(swipeCaptured)return true;break;
+   case MotionEvent.ACTION_UP:{
+    int direction=swipe.up(e.getX(),e.getY(),configOpen);
+    if(direction!=SwipeRoute.NONE){if(!swipeCaptured)cancelChildTouch(e);swipeCaptured=false;showPage(direction==SwipeRoute.TO_SETTINGS,true);return true;}
+    if(swipeCaptured){swipeCaptured=false;return true;}break;
+   }
+   case MotionEvent.ACTION_CANCEL:
+    swipe.cancel();if(swipeCaptured){swipeCaptured=false;return true;}break;
+  }
+  return super.dispatchTouchEvent(e);
+ }
+ private void cancelChildTouch(MotionEvent e){
+  MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);
+  super.dispatchTouchEvent(cancel);cancel.recycle();
+ }
+ @Override public void onBackPressed(){if(configOpen){if(!pageChanging)showPage(false,true);}else super.onBackPressed();}
+ private void hideKeyboard(){
+  View focused=getCurrentFocus();
+  if(focused!=null){((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focused.getWindowToken(),0);focused.clearFocus();}
+ }
+ private void showPage(boolean settings,boolean animate){
+  if(pageChanging||settings==configOpen)return;
+  if(configPage==null){configPage=createConfigPage();configPage.setVisibility(View.GONE);deck.addView(configPage,new FrameLayout.LayoutParams(-1,-1));}
+  if(!settings){hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
+  else if(refreshWakePrompt!=null)refreshWakePrompt.run();
+  View from=settings?web:configPage,to=settings?configPage:web;
+  configOpen=settings;
+  if(!settings){web.running(true);restoreFace();}
+  to.setVisibility(View.VISIBLE);
+  to.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+  from.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+  float width=deck.getWidth();
+  if(!animate||width<1){from.setVisibility(View.GONE);if(settings&&web!=null)web.running(false);return;}
+  pageChanging=true;
+  float dir=settings?-1:1;
+  to.setTranslationX(-dir*width);
+  from.animate().translationX(dir*width).setDuration(200).start();
+  to.animate().translationX(0).setDuration(200).withEndAction(()->{
+   from.setVisibility(View.GONE);from.setTranslationX(0);pageChanging=false;
+   if(settings&&web!=null)web.running(false);
+  }).start();
+ }
+
+ @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus)immersive();}
+ void mute(){boolean on=!VoiceService.prefs(this).getBoolean("mute",false);VoiceService.prefs(this).edit().putBoolean("mute",on).apply();FaceBus.mute(on);
+ if(on)VoiceService.stopWorker();VoiceService.sync(this);if(!on)restoreFace();}
+ void stopPromptPreview(){previewRequest++;if(promptPreview!=null){promptPreview.cancel();promptPreview=null;}}
+ void pickWakeResponse(){
+  if(promptImport!=null)return;
+  Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+   .setType("audio/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/mpeg","audio/mp3","audio/x-mp3","application/octet-stream"});
+  try{startActivityForResult(pick,PICK_WAKE_RESPONSE);}catch(ActivityNotFoundException e){Toast.makeText(this,"此系统没有文件选择器",Toast.LENGTH_SHORT).show();}
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=PICK_WAKE_RESPONSE||result!=RESULT_OK||data==null||data.getData()==null||promptImport!=null)return;
+  android.net.Uri uri=data.getData();Context app=getApplicationContext();
+  android.os.CancellationSignal signal=new android.os.CancellationSignal();promptImport=signal;
+  if(refreshWakePrompt!=null)refreshWakePrompt.run();
+  Runnable timeout=()->{if(promptImport==signal){signal.cancel();Toast.makeText(this,"读取超时，请选择已下载到本地的 MP3",Toast.LENGTH_SHORT).show();}};
+  main.postDelayed(timeout,10000);
+  new Thread(()->{
+   boolean ok=false;try{WakePrompt.importFile(app,uri,signal);ok=true;}catch(Exception ignored){}
+   final boolean imported=ok;
+   main.post(()->{
+    main.removeCallbacks(timeout);if(promptImport!=signal||isDestroyed())return;
+    promptImport=null;if(refreshWakePrompt!=null)refreshWakePrompt.run();
+    if(!signal.isCanceled())Toast.makeText(this,imported?"唤醒回应已更新":"请选择不超过 1.2 秒、512 KB 的 MP3",Toast.LENGTH_SHORT).show();
+   });
+  },"xiaohe-import-response").start();
+ }
+ void wakePromptSettings(LinearLayout box,Switch mic){
+  TextView info=label("",13,SUB);info.setPadding(0,dp(4),0,dp(8));box.addView(info);
+  LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);box.addView(row);
+  Button pick=action("选择 MP3",false),preview=action("试听",false),remove=action("清除",false);
+  for(Button b:new Button[]{pick,preview,remove}){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(6);row.addView(b,lp);}
+  refreshWakePrompt=()->{
+   boolean enabled=WakePrompt.configured(this),busy=promptImport!=null;
+   info.setText((busy?"正在读取 MP3…":enabled?"唤醒回应 · 已设置":"唤醒回应 · 未设置")+"\n"+WakePrompt.SETTINGS_HINT);
+   pick.setEnabled(!busy);preview.setEnabled(!busy&&enabled&&mic.isChecked()&&promptPreview==null);remove.setEnabled(!busy&&enabled);
+   for(Button b:new Button[]{pick,preview,remove})b.setAlpha(b.isEnabled()?1f:.43f);
+  };
+  pick.setOnClickListener(v->{stopPromptPreview();pickWakeResponse();});
+  preview.setOnClickListener(v->{
+   if(!VoiceService.prefs(this).getBoolean("mute",false)||promptPreview!=null)return;
+   long request=++previewRequest;
+   promptPreview=WakePrompt.audition(this,()->{if(request!=previewRequest)return;promptPreview=null;if(refreshWakePrompt!=null)refreshWakePrompt.run();});
+   if(promptPreview==null)Toast.makeText(this,"正在结束上一次播放，请稍后重试",Toast.LENGTH_SHORT).show();
+   refreshWakePrompt.run();
+  });
+  remove.setOnClickListener(v->{stopPromptPreview();try{WakePrompt.clear(this);}catch(IOException e){Toast.makeText(this,"清除失败",Toast.LENGTH_SHORT).show();}
+   if(refreshWakePrompt!=null)refreshWakePrompt.run();});
+  refreshWakePrompt.run();
+ }
+ void permit(){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},170);}
+ @Override public void onRequestPermissionsResult(int req,String[] p,int[] results){super.onRequestPermissionsResult(req,p,results);if(req==170){VoiceService.sync(this);restoreFace();}}
+ private String savedToken(File file){
+  if(!file.isFile()||file.length()>4096)return "";
+  byte[] b=new byte[(int)file.length()];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(b);return new JSONObject(new String(b,"UTF-8")).optString("token","");}catch(Exception ignored){return "";}
+ }
+ void settings(){showPage(true,true);}
+ private GradientDrawable surface(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+ private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);return v;}
+ private Button action(String title,boolean primary){
+  Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(14);b.setTextColor(primary?BG:TEXT);
+  b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x28ffffff),surface(primary?ACCENT:0xff2b2730,16),null));
+  b.setMinHeight(dp(44));b.setPadding(dp(15),0,dp(15),0);return b;
+ }
+ private LinearLayout section(LinearLayout column,String title){
+  LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(14),dp(11),dp(14),dp(10));box.setBackground(surface(SURFACE,16));
+  LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(11);column.addView(box,row);
+  TextView heading=label(title,15,ACCENT);heading.setPadding(0,0,0,dp(4));box.addView(heading);return box;
+ }
+ private View createConfigPage(){
+  LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);
+  page.setFocusableInTouchMode(true);page.setPadding(dp(22),dp(8),dp(22),dp(8));
+  LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header,new LinearLayout.LayoutParams(-1,-2));
+  TextView title=label("小赫配置",24,TEXT);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  Button back=action("‹  返回主页",false);header.addView(back);back.setOnClickListener(v->showPage(false,true));
+  TextView tip=label("右滑返回主页",12,SUB);tip.setPadding(0,dp(3),0,dp(8));page.addView(tip);
+  ScrollView sv=new ScrollView(this);sv.setFillViewport(false);sv.setClipToPadding(false);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,dp(2),0,dp(6));sv.addView(body);
+  LinearLayout audio=section(body,"语音");
+  Switch mic=new Switch(this);mic.setText("麦克风静音");mic.setTextColor(TEXT);mic.setMinHeight(dp(42));mic.setChecked(VoiceService.prefs(this).getBoolean("mute",false));audio.addView(mic);
+  mic.setOnCheckedChangeListener((view,checked)->{stopPromptPreview();if(checked!=VoiceService.prefs(this).getBoolean("mute",false))mute();if(refreshWakePrompt!=null)refreshWakePrompt.run();});
+  wakePromptSettings(audio,mic);
+  LinearLayout box=section(body,"Hermes 连接");
+ EditText host=new EditText(this),port=new EditText(this),token=new EditText(this);host.setSingleLine();port.setSingleLine();token.setSingleLine();
+ host.setHint("Hermes 局域网 IPv4");port.setHint("端口");port.setInputType(InputType.TYPE_CLASS_NUMBER);token.setHint("设备令牌 · 64 位十六进制");token.setInputType(129);
+ File file=new File(getFilesDir(),"service-config.json");JSONObject old=new JSONObject();try{byte[]b=new byte[(int)Math.min(4096,file.length())];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(b);}old=new JSONObject(new String(b,"UTF-8"));}catch(Exception ignored){}
+ host.setText(old.optString("host",""));port.setText(""+old.optInt("port",18878));final String saved=old.optString("token","");if(!saved.isEmpty())token.setHint("留空保留现有令牌");
+  for(EditText field:new EditText[]{host,port,token}){field.setTextColor(TEXT);field.setHintTextColor(SUB);box.addView(field);}
+  CheckBox barge=new CheckBox(this);barge.setTextColor(TEXT);barge.setText("播报中说「小赫小赫」打断（实验）");barge.setChecked(old.optBoolean("voice_interrupt",false));box.addView(barge);
+  TextView hint=label("只连接可信家庭局域网。麦克风和唤醒回应的改动即时生效；连接信息需保存。",12,SUB);hint.setPadding(0,dp(4),0,dp(8));box.addView(hint);
+  LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+  Button end=action("结束对话",false),save=action("保存连接",true);
+  footer.addView(end);LinearLayout.LayoutParams saveLp=new LinearLayout.LayoutParams(-2,-2);saveLp.leftMargin=dp(8);footer.addView(save,saveLp);end.setOnClickListener(v->VoiceService.control("end"));
+  save.setOnClickListener(v->{try{String h=host.getText().toString().trim(),key=token.getText().toString().trim();int n=Integer.parseInt(port.getText().toString().trim());if(key.isEmpty())key=savedToken(file);
+ if(!h.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")||!java.net.InetAddress.getByName(h).isSiteLocalAddress()||n<1||n>65535||!key.matches("[0-9a-fA-F]{64}"))throw new IllegalArgumentException();
+ JSONObject j=new JSONObject().put("host",h).put("port",n).put("token",key.toLowerCase(java.util.Locale.ROOT)).put("seconds",0).put("voice_interrupt",barge.isChecked());android.util.AtomicFile af=new android.util.AtomicFile(file);FileOutputStream o=af.startWrite();try{o.write(j.toString().getBytes("UTF-8"));af.finishWrite(o);}catch(Exception err){af.failWrite(o);throw err;}
+ token.setText("");token.setHint("留空保留现有令牌");hideKeyboard();
+   VoiceService.control("end");if(!VoiceService.permitted(this))permit();else{VoiceService.sync(this);FaceBus.local("standby");}
+   Toast.makeText(this,"连接设置已保存",Toast.LENGTH_SHORT).show();
+  }catch(Exception err){Toast.makeText(this,"请检查内网 IP、端口和设备令牌",Toast.LENGTH_SHORT).show();}});
+  return page;
+ }
+ @Override protected void onResume(){super.onResume();FaceBus.target=this;web.running(!configOpen);restoreFace();VoiceService.sync(this);}
+ @Override protected void onPause(){FaceBus.target=null;web.running(false);stopPromptPreview();super.onPause();}
+ @Override protected void onDestroy(){ready=false;if(web!=null)web.animate().cancel();if(configPage!=null)configPage.animate().cancel();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
+}

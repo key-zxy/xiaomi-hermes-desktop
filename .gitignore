@@ -1,0 +1,12 @@
+/artifacts/
+/dist/
+*.apk
+*.jks
+*.p12
+*.keystore
+*.dpapi
+.env
+*.env
+service-config.json
+__pycache__/
+*.pyc
