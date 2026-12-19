@@ -1,6 +1,6 @@
 # 小赫桌面 · xiaomi-hermes-desktop
 
-把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.16 预览。发布包可在 Releases 查阅。**
+把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.29 预览。发布包可在 Releases 查阅。**
 
 ## 下载与预览
 
@@ -20,6 +20,12 @@
 设备页显示 Android 系统内存、内部数据分区储存和系统 CPU 采样；若 ROM 不开放系统负载，则只显示明确标注为「小赫进程」的 CPU 占用。若读不到 CPU / SoC 传感器，显示不可用，不拿电池温度冒充。仅设备页可见时采样。进程百分比按所有可用核心总容量归一化，例如四核时占满一个核心约为 25%。权限来源：[Android Process](https://developer.android.com/reference/android/os/Process#getElapsedCpuTime()) 与 [HardwarePropertiesManager](https://developer.android.com/reference/android/os/HardwarePropertiesManager#getDeviceTemperatures(int,%20int))。若普通应用访问不到传感器，应用不会提权。LX04 上需要整机 CPU 和芯片温度时，在设备页按「授权硬件读取」，由 Android 的 Superuser / Magisk 界面处理授权。程序只运行固定的本地只读命令，不更改系统，也不读取中继或网络提供的命令；离开设备页停止采样。拒绝、请求超时或温度传感器不可读时，继续使用普通权限模式。
 
 时钟以大号数字居中，日期显示在正下方，天气和来源位于右上角。时钟使用 Android 的本地时区、系统 12/24 小时设置。气象数据仅在选定城市且打开天气页时请求，约每 25 分钟更新；请求失败仍显示时钟，缓存标注更新时间，超过三小时不再展示。气象来源：[Open-Meteo](https://open-meteo.com/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），仅供个人非商业使用。本应用不申请定位权限，也不会向天气接口发送令牌或转录。
+
+## 实时双向字幕
+
+- 你说的话靠右显示，随着本地 STT 的阶段识别从右侧展开，最终识别会修正草稿。较短的句子可能只显示最终结果。
+- 小赫的回复靠左、以暖金色显示，按播放进度逐步展开。私密查询仍只显示通用提示，不显示查询结果。
+- 实时识别草稿需要同时更新 APK 和 [Hermes 语音中继](hermes/README.md#预览版语音中继)。旧中继仍可对话，但不会发送新的字幕事件。
 
 ## 首次试用
 

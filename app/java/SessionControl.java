@@ -9,7 +9,7 @@ public final class SessionControl {
     public static void stop(){enabled=false;java.net.Socket s=socket;if(s!=null)try{s.close();}catch(java.io.IOException ignored){}}
     public static void start(){enabled=true;clear();}
     public static void request(String command) {
-        if((active && ("interrupt".equals(command)||"end".equals(command))) || (!active && "wake".equals(command)))pending.set(command);
+        if((active && ("interrupt".equals(command)||"end".equals(command))) || (!active && "wake".equals(command)))pending.updateAndGet(old->"end".equals(old)?old:command);
     }
     static String poll() {return pending.getAndSet(null);}
     static void clear() {pending.set(null);active=false;speaking=false;}

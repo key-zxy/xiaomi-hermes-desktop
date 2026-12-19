@@ -1,11 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.xiaohe.relay" android:versionCode="17" android:versionName="0.1.16-preview">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.xiaohe.relay" android:versionCode="30" android:versionName="0.1.29-preview">
  <uses-sdk android:minSdkVersion="27" android:targetSdkVersion="27"/>
- <uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.WAKE_LOCK"/><uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
  <application android:label="小赫桌面" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true">
  <activity android:name=".FaceActivity" android:screenOrientation="landscape" android:exported="true" android:launchMode="singleTask">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
- </activity><service android:name=".VoiceService" android:exported="false"/>
+ </activity><service android:name=".VoiceService" android:exported="false"/><service android:name=".RemoteControl" android:exported="false"/>
  <receiver android:name=".Boot" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
  </application></manifest>

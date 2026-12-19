@@ -21,7 +21,7 @@ public final class VoiceService extends Service {
  void work(){while(live&&runnable(this)){try{
  File model=new File(getFilesDir(),"model-01");if(!model.isDirectory()&&!model.mkdirs())throw new IOException("model directory");
  String[] entries=getAssets().list("model");if(entries==null||entries.length<5)throw new IOException("wake assets");
- for(String name:entries){File f=new File(model,name);if(f.isFile()&&f.length()>0)continue;File tmp=new File(model,name+".part");
+ for(String name:entries){File f=new File(model,name);if(f.isFile()&&f.length()>0&&(!"wake.txt".equals(name)||wakeRuleMatches(f)))continue;File tmp=new File(model,name+".part");
  try(InputStream in=getAssets().open("model/"+name);FileOutputStream out=new FileOutputStream(tmp)){byte[] b=new byte[32768];int n;while((n=in.read(b))>=0)out.write(b,0,n);out.getFD().sync();}
  if(!tmp.renameTo(f))throw new IOException("asset extraction");}
  if(!live||!runnable(this))return;
@@ -29,7 +29,18 @@ public final class VoiceService extends Service {
  Class.forName("SessionControl").getMethod("start").invoke(null);
  if(!live||!runnable(this)){stopWorker();return;}
  FaceBus.local("standby");Class.forName("WakeEndpoint").getMethod("runForever",String.class,String.class).invoke(null,model.getAbsolutePath(),new File(getFilesDir(),"service-config.json").getAbsolutePath());
- }catch(Exception|LinkageError e){if(live)FaceBus.local("error");}if(live)SystemClock.sleep(1400);}}
+ }catch(Exception|LinkageError e){if(live){
+  Throwable detail=e instanceof java.lang.reflect.InvocationTargetException && e.getCause()!=null?e.getCause():e;
+  android.util.Log.i("XiaoheTurn","engine_failure="+detail.getClass().getSimpleName());
+  FaceBus.local("error");
+ }}if(live)SystemClock.sleep(1400);}}
+ /** Refresh the small keyword rule on upgrade; large ONNX assets are left in place. */
+ boolean wakeRuleMatches(File installed) throws IOException {
+  try(InputStream a=getAssets().open("model/wake.txt"); InputStream b=new FileInputStream(installed)){
+   int x; while((x=a.read())!=-1)if(x!=b.read())return false;
+   return b.read()==-1;
+  }
+ }
  @Override public IBinder onBind(Intent i){return null;}
  @Override public void onDestroy(){live=false;stopWorker();if(wl!=null&&wl.isHeld())wl.release();super.onDestroy();}
 }

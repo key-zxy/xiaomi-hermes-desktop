@@ -14,14 +14,13 @@ import android.os.SystemClock;
 import android.system.Os;
 import java.io.*;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 /** The device owns its optional wake cue. No network playback, storage permission or TTS dependency. */
 public final class WakePrompt {
  static final long MAX_MS=1200;
  static final int MAX_BYTES=512*1024;
- static final String SETTINGS_HINT="MP3，最长 1.2 秒。看到拾音条再说；需先静音才能试听。";
+ static final String SETTINGS_HINT="唤醒时播放已保存的 MP3。可以直接接着说，无需等回应音结束。";
  private static final long PREPARE_MS=650, CLOSE_GRACE_MS=140;
 
  private static volatile Playback current;
@@ -127,18 +126,19 @@ public final class WakePrompt {
    finally{player=null;finishedAt=SystemClock.elapsedRealtime();done.countDown();if(uiDone!=null)new Handler(android.os.Looper.getMainLooper()).post(uiDone);}
   }
  }
+ /** Public turn cue controller; capture remains on its one owner, not on the player thread. */
+ public static final class Cue {
+  private final Playback clip;
+  private Cue(Playback clip){this.clip=clip;}
+  public boolean audioQuiet(){return WakeCaptureGate.quiet(clip.isDone(),clip.started,clip.finishedAt,SystemClock.elapsedRealtime());}
+  public void close(){clip.cancel();}
+ }
+ public static boolean mayPlayAtWake(Context c){return configured(c)&&VoiceService.prefs(c).getBoolean("play_wake_response",true);}
+ public static Cue atWake(Context c){
+  if(!mayPlayAtWake(c))return null;
+  Playback clip=begin(c,null);
+  return clip==null?null:new Cue(clip);
+ }
  static Playback audition(Context c,Runnable done){return begin(c,done);}
 
- /** Called with the capture device stopped. No wake sound samples may enter the relay buffer. */
- public static void playBeforeCapture(Context c,BooleanSupplier keepGoing){
-  if(!configured(c)||!keepGoing.getAsBoolean())return;
-  Playback clip=begin(c,null);if(clip==null)return;
-  long end=SystemClock.elapsedRealtime()+PREPARE_MS+MAX_MS+2*CLOSE_GRACE_MS;
-  try{
-   while(keepGoing.getAsBoolean()&&SystemClock.elapsedRealtime()<end){
-    if(clip.done.await(25,TimeUnit.MILLISECONDS))break;
-   }
-  }catch(InterruptedException interruption){Thread.currentThread().interrupt();}
-  finally{if(!clip.isDone())clip.cancel();}
- }
 }

@@ -22,8 +22,8 @@ public final class FaceActivity extends Activity {
  private long previewRequest;
  private Runnable refreshWakePrompt;
 
- void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null){web.state(state,text);syncRim();}}
- private void syncRim(){if(rim!=null)rim.sync(resumed&&ConversationRim.visible(FaceBus.activeVoice,FaceBus.blocked,FaceBus.state),FaceBus.voiceStartedAt);}
+ void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if("caption".equals(kind))web.invalidate();else if(state!=null){web.state(state,text);syncRim();}}
+ private void syncRim(){if(rim!=null)rim.sync(resumed&&ConversationRim.visible(FaceBus.activeVoice,FaceBus.blocked,FaceBus.state),FaceBus.voiceStartedAt,FaceBus.state);}
  void syncVoiceRoute(){
   if(!ready||route==null)return;
   if(FaceBus.activeVoice!=0){
@@ -59,7 +59,7 @@ public final class FaceActivity extends Activity {
  public boolean onDown(MotionEvent e){return true;}public void onLongPress(MotionEvent e){settings();}
  public boolean onSingleTapUp(MotionEvent e){if(VoiceService.prefs(FaceActivity.this).getBoolean("mute",false))return true;
  else if(!new File(getFilesDir(),"service-config.json").isFile())settings();else if(!VoiceService.permitted(FaceActivity.this))permit();
- else if("speaking".equals(FaceBus.state)||"thinking".equals(FaceBus.state))VoiceService.control("interrupt");else if(!"listening".equals(FaceBus.state)&&!"waking".equals(FaceBus.state))VoiceService.control("wake");return true;}});
+ else if(VoicePhase.interruptible(FaceBus.state))VoiceService.control("interrupt");else if(!"listening".equals(FaceBus.state)&&!"waking".equals(FaceBus.state))VoiceService.control("wake");return true;}});
  web.setOnTouchListener((v,e)->{if(route.current==PageRoute.FACE&&!drawerOpen())gestures.onTouchEvent(e);return true;});}
  private boolean drawerOpen(){return drawer!=null&&drawer.isOpen();}
  private void showDrawer(){
@@ -194,6 +194,10 @@ public final class FaceActivity extends Activity {
   },"xiaohe-import-response").start();
  }
  void wakePromptSettings(LinearLayout box,Switch mic){
+  Switch autoCue=new Switch(this);autoCue.setText("播放唤醒回应");autoCue.setTextColor(TEXT);
+  autoCue.setMinHeight(dp(42));autoCue.setChecked(VoiceService.prefs(this).getBoolean("play_wake_response",true));
+  box.addView(autoCue);
+  autoCue.setOnCheckedChangeListener((v,on)->VoiceService.prefs(this).edit().putBoolean("play_wake_response",on).apply());
   TextView info=label("",13,SUB);info.setPadding(0,dp(4),0,dp(8));box.addView(info);
   LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);box.addView(row);
   Button pick=action("选择 MP3",false),preview=action("试听",false),remove=action("清除",false);
@@ -265,13 +269,26 @@ public final class FaceActivity extends Activity {
   Switch mic=new Switch(this);mic.setText("麦克风静音");mic.setTextColor(TEXT);mic.setMinHeight(dp(42));mic.setChecked(VoiceService.prefs(this).getBoolean("mute",false));audio.addView(mic);
   mic.setOnCheckedChangeListener((view,checked)->{stopPromptPreview();if(checked!=VoiceService.prefs(this).getBoolean("mute",false))mute();if(refreshWakePrompt!=null)refreshWakePrompt.run();});
   wakePromptSettings(audio,mic);
+  LinearLayout control=section(body,"Hermes MCP");
+  TextView pairingState=label(preferences.getString(RemoteControl.KEY,"").isEmpty()?"未配对":"已启用 · 密钥不会显示",12,SUB);control.addView(pairingState);
+  EditText pairing=new EditText(this);pairing.setSingleLine();pairing.setHint("独立配对密钥 · 64 位十六进制");pairing.setInputType(129);pairing.setTextColor(TEXT);pairing.setHintTextColor(SUB);control.addView(pairing);
+  Button pair=action("保存配对密钥",false),unpair=action("关闭 MCP 控制",false);control.addView(pair);control.addView(unpair);
+  pair.setOnClickListener(v->{
+   String key=pairing.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+   if(!key.matches("[0-9a-f]{64}")){pairing.setError("需要 64 位十六进制密钥");return;}
+   if(!new File(getFilesDir(),"service-config.json").isFile()){pairing.setError("请先保存 Hermes 连接");return;}
+   if(key.equals(savedToken(new File(getFilesDir(),"service-config.json")))){pairing.setError("不能使用语音连接密钥");return;}
+   preferences.edit().putString(RemoteControl.KEY,key).apply();pairing.setText("");hideKeyboard();
+   RemoteControl.reset(this);pairingState.setText("已启用 · 密钥不会显示");
+  });
+  unpair.setOnClickListener(v->{preferences.edit().remove(RemoteControl.KEY).apply();RemoteControl.sync(this);pairing.setText("");pairingState.setText("未配对");});
   LinearLayout box=section(body,"Hermes 连接");
  EditText host=new EditText(this),port=new EditText(this),token=new EditText(this);host.setSingleLine();port.setSingleLine();token.setSingleLine();
  host.setHint("Hermes 局域网 IPv4");port.setHint("端口");port.setInputType(InputType.TYPE_CLASS_NUMBER);token.setHint("设备令牌 · 64 位十六进制");token.setInputType(129);
  File file=new File(getFilesDir(),"service-config.json");JSONObject old=new JSONObject();try{byte[]b=new byte[(int)Math.min(4096,file.length())];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(b);}old=new JSONObject(new String(b,"UTF-8"));}catch(Exception ignored){}
  host.setText(old.optString("host",""));port.setText(""+old.optInt("port",18878));final String saved=old.optString("token","");if(!saved.isEmpty())token.setHint("留空保留现有令牌");
   for(EditText field:new EditText[]{host,port,token}){field.setTextColor(TEXT);field.setHintTextColor(SUB);box.addView(field);}
-  CheckBox barge=new CheckBox(this);barge.setTextColor(TEXT);barge.setText("播报中说「小赫小赫」打断（实验）");barge.setChecked(old.optBoolean("voice_interrupt",false));box.addView(barge);
+  CheckBox barge=new CheckBox(this);barge.setTextColor(TEXT);barge.setText("播放时喊“小赫小赫”打断");barge.setChecked(old.optBoolean("voice_interrupt",true));box.addView(barge);
   TextView hint=label("只连接可信家庭局域网。麦克风和唤醒回应的改动即时生效；连接信息需保存。",12,SUB);hint.setPadding(0,dp(4),0,dp(8));box.addView(hint);
   LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
   Button save=action("保存连接",true);
@@ -280,12 +297,13 @@ public final class FaceActivity extends Activity {
  if(!h.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")||!java.net.InetAddress.getByName(h).isSiteLocalAddress()||n<1||n>65535||!key.matches("[0-9a-fA-F]{64}"))throw new IllegalArgumentException();
  JSONObject j=new JSONObject().put("host",h).put("port",n).put("token",key.toLowerCase(java.util.Locale.ROOT)).put("seconds",0).put("voice_interrupt",barge.isChecked());android.util.AtomicFile af=new android.util.AtomicFile(file);FileOutputStream o=af.startWrite();try{o.write(j.toString().getBytes("UTF-8"));af.finishWrite(o);}catch(Exception err){af.failWrite(o);throw err;}
  token.setText("");token.setHint("留空保留现有令牌");hideKeyboard();
-   VoiceService.control("end");if(!VoiceService.permitted(this))permit();else{VoiceService.sync(this);FaceBus.local("standby");}
+   RemoteControl.reset(this);VoiceService.control("end");if(!VoiceService.permitted(this))permit();else{VoiceService.sync(this);FaceBus.local("standby");}
    Toast.makeText(this,"连接设置已保存",Toast.LENGTH_SHORT).show();
   }catch(Exception err){Toast.makeText(this,"请检查内网 IP、端口和设备令牌",Toast.LENGTH_SHORT).show();}});
   return page;
  }
- @Override protected void onResume(){super.onResume();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());dashboard.show(shown);restoreFace();VoiceService.sync(this);}
+ void remoteWeatherChanged(){dashboard.changedWeather();}
+ @Override protected void onResume(){super.onResume();RemoteControl.applyBrightness(this);RemoteControl.sync(this);resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());dashboard.show(shown);restoreFace();VoiceService.sync(this);}
  @Override protected void onPause(){resumed=false;syncRim();if(FaceBus.target==this)FaceBus.target=null;web.running(false);dashboard.show(PageRoute.NONE);stopPromptPreview();super.onPause();}
  @Override protected void onDestroy(){ready=false;if(drawer!=null)drawer.destroy();resetAnimation();dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
 }
