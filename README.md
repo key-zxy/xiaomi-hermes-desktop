@@ -1,13 +1,13 @@
-# 下载与预览
-
-#
-从 [GitHub Releases](https://github.com/key-zxy/xiaoai-hermes-relay/releases) 下载 APK。下图是布局示意，不是音箱录屏。
-
-![配置页在主页右侧](docs/config-preview.gif)
-
 # 小赫音箱 · xiaoai-hermes-relay
 
 把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前是 0.1.7 预览版。APK 已构建并验签，尚未在 LX04 真机试装。**
+
+## 下载与预览
+
+从 [GitHub Releases](https://github.com/key-zxy/xiaoai-hermes-relay/releases) 下载签名 APK。下图是布局示意，不是音箱录屏。
+
+![配置页在主页右侧](docs/config-preview.gif)
+
 
 ## 首次试用
 
