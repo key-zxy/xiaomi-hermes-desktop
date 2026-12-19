@@ -6,12 +6,19 @@ import java.util.Locale;
 public final class DrawerTest {
  static int n;
  static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);n++;}
- static void down(DrawerGesture d,float x,float y,boolean face,boolean open){d.down(x,y,face,open,480,80,46);}
+ static void down(DrawerGesture d,float x,float y,boolean face,boolean open){d.down(x,y,face,open,480,46);}
  static DrawerCatalog.Item<String> app(String pkg,String name,String label){return new DrawerCatalog.Item<>(pkg,name,label,label);}
  public static void main(String... args){
   DrawerGesture d=new DrawerGesture(8,45);
-  down(d,380,465,true,false);check(d.move(379,420)&&d.up(376,371)==DrawerGesture.OPEN,"up from bottom only");
-  down(d,380,130,true,false);check(d.up(380,43)==DrawerGesture.NONE,"mid-screen never opens");
+  down(d,380,465,true,false);check(d.move(379,420)&&d.up(376,371)==DrawerGesture.OPEN,"up from bottom still works");
+  down(d,380,130,true,false);check(d.up(380,43)==DrawerGesture.OPEN,"up from upper screen opens");
+  down(d,400,236,true,false);check(d.move(404,208)&&d.up(405,154)==DrawerGesture.OPEN,"up from around the eyes opens");
+  down(d,132,286,true,false);check(d.up(128,192)==DrawerGesture.OPEN,"up from left center opens");
+  down(d,615,303,true,false);check(d.up(621,219)==DrawerGesture.OPEN,"up from right center opens");
+  down(d,400,235,true,false);check(!d.move(275,236)&&d.up(245,237)==DrawerGesture.NONE,"horizontal center does not open");
+  down(d,400,235,true,false);check(d.up(400,315)==DrawerGesture.NONE,"down on face does not open");
+  down(d,400,235,true,false);d.move(400,207);check(d.up(315,130)==DrawerGesture.NONE,"gesture ending diagonal does not open");
+  down(d,400,235,true,false);d.cancel();check(d.up(405,152)==DrawerGesture.NONE,"long press consumes pending drawer swipe");
   down(d,380,465,false,false);check(d.up(380,373)==DrawerGesture.NONE,"other panels never open drawer");
   down(d,380,465,true,false);check(!d.move(300,463)&&d.up(247,382)==DrawerGesture.NONE,"horizontal paging wins from bottom");
   down(d,380,464,true,false);check(d.up(375,442)==DrawerGesture.NONE,"short swipe does not open");

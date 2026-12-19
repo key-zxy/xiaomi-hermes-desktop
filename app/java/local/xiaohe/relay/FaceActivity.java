@@ -36,7 +36,7 @@ public final class FaceActivity extends Activity {
  void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
  @Override public void onCreate(Bundle s){super.onCreate(s);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
- web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑看时钟，长按打开设置，从底部上滑打开应用。");
+ web=new EyesView(this);ready=true;web.setContentDescription("小赫桌面。轻触唤醒或打断，左滑看时钟，长按打开设置，在小赫页面上滑打开应用。");
  deck=new FrameLayout(this);deck.setBackgroundColor(BG);
  route=new PageRoute(PageRoute.startupPage(VoiceService.prefs(this).getInt("start_page",2)));
  if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
@@ -88,7 +88,7 @@ public final class FaceActivity extends Activity {
    case MotionEvent.ACTION_DOWN:
     swipeCaptured=false;
     swipe.down(e.getX(),e.getY(),!apps&&(route.current!=PageRoute.CONFIG||!isEditingAt(configPage,e.getRawX(),e.getRawY())));
-    drawerPull.down(e.getX(),e.getY(),route.current==PageRoute.FACE,apps,deck.getHeight(),dp(58),dp(35));break;
+    drawerPull.down(e.getX(),e.getY(),route.current==PageRoute.FACE,apps,deck.getHeight(),dp(35));break;
    case MotionEvent.ACTION_POINTER_DOWN:
     swipe.cancel();drawerPull.cancel();if(swipeCaptured)return true;break;
    case MotionEvent.ACTION_MOVE:
@@ -222,7 +222,7 @@ public final class FaceActivity extends Activity {
   if(!file.isFile()||file.length()>4096)return "";
   byte[] b=new byte[(int)file.length()];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(b);return new JSONObject(new String(b,"UTF-8")).optString("token","");}catch(Exception ignored){return "";}
  }
- void settings(){manualPage(PageRoute.CONFIG);}
+ void settings(){if(swipe!=null)swipe.cancel();if(drawerPull!=null)drawerPull.cancel();manualPage(PageRoute.CONFIG);}
  private GradientDrawable surface(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(android.graphics.Typeface.create("sans-serif",0));v.setIncludeFontPadding(false);return v;}
  private Button action(String title,boolean primary){
