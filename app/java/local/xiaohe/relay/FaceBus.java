@@ -8,8 +8,8 @@ public final class FaceBus {
  static boolean blocked=false;
  static final long PROCESS_ID=System.nanoTime();
  private static long nextVoice;
- static long activeVoice,finishedVoice;
- public static void voiceStarted(){ui.post(()->{if(blocked)return;activeVoice=++nextVoice;if(target!=null)target.syncVoiceRoute();});}
+ static long activeVoice,finishedVoice,voiceStartedAt;
+ public static void voiceStarted(){ui.post(()->{if(blocked)return;activeVoice=++nextVoice;voiceStartedAt=SystemClock.uptimeMillis();if(target!=null)target.syncVoiceRoute();});}
  public static void voiceFinished(){ui.post(()->finishVoice());}
  private static void finishVoice(){if(activeVoice==0)return;finishedVoice=activeVoice;activeVoice=0;if(target!=null)target.syncVoiceRoute();}
  static FaceActivity target; static long lastLevel=0;

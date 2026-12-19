@@ -4,7 +4,7 @@ public final class FaceActivity extends Activity {
  EyesView web;boolean ready;GestureDetector gestures;
  private FrameLayout deck,facePage;
  private View configPage,visiblePage,leavingPage;
- private Button endVoice;
+ private ConversationRimView rim;
  private boolean pageChanging, swipeCaptured,resumed;
  private int shown=PageRoute.NONE;
  private int animation;
@@ -22,7 +22,8 @@ public final class FaceActivity extends Activity {
  private long previewRequest;
  private Runnable refreshWakePrompt;
 
- void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null)web.state(state,text);}
+ void event(String kind,String state,String text,float level){if(!ready||web==null)return;if("level".equals(kind))web.level(level);else if(state!=null){web.state(state,text);syncRim();}}
+ private void syncRim(){if(rim!=null)rim.sync(resumed&&ConversationRim.visible(FaceBus.activeVoice,FaceBus.blocked,FaceBus.state),FaceBus.voiceStartedAt);}
  void syncVoiceRoute(){
   if(!ready||route==null)return;
   if(FaceBus.activeVoice!=0){
@@ -30,7 +31,7 @@ public final class FaceActivity extends Activity {
    if(route.sessionId()!=before)hideDrawer(false);
   }
   else if(FaceBus.finishedVoice!=0)route.end(FaceBus.finishedVoice);
-  endVoice.setVisibility(FaceBus.activeVoice!=0?View.VISIBLE:View.GONE);
+  syncRim();
   renderPage(resumed);
  }
  void restoreFace(){if(!ready)return;if(VoiceService.prefs(this).getBoolean("mute",false)){FaceBus.mute(true);}else if(!new File(getFilesDir(),"service-config.json").exists()){FaceBus.local("setup");}else if(!VoiceService.permitted(this)){FaceBus.local("permission");}else event("ui",FaceBus.state,FaceBus.text,0);}
@@ -42,15 +43,14 @@ public final class FaceActivity extends Activity {
  if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
  dashboard=new Dashboard(this,main,this::manualPage);
  facePage=new FrameLayout(this);facePage.addView(web,new FrameLayout.LayoutParams(-1,-1));
- endVoice=action("结束对话",false);endVoice.setTextSize(12);endVoice.setVisibility(View.GONE);
- FrameLayout.LayoutParams endLp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);endLp.setMargins(0,0,dp(12),dp(9));
- facePage.addView(endVoice,endLp);endVoice.setOnClickListener(v->VoiceService.control("end"));
  FrameLayout grip=new FrameLayout(this);grip.setContentDescription("打开应用列表");grip.setFocusable(true);
  View dash=new View(this);dash.setBackground(surface(0xff483b36,2));
  grip.addView(dash,new FrameLayout.LayoutParams(dp(34),dp(3),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
  FrameLayout.LayoutParams handle=new FrameLayout.LayoutParams(dp(92),dp(31),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);handle.bottomMargin=dp(8);
  facePage.addView(grip,handle);grip.setOnClickListener(v->showDrawer());
- setContentView(deck);renderPage(false);
+ FrameLayout screen=new FrameLayout(this);screen.addView(deck,new FrameLayout.LayoutParams(-1,-1));
+ rim=new ConversationRimView(this);screen.addView(rim,new FrameLayout.LayoutParams(-1,-1));
+ setContentView(screen);renderPage(false);
  int slop=ViewConfiguration.get(this).getScaledTouchSlop();
  swipe=new SwipeRoute(slop,dp(56));drawerPull=new DrawerGesture(slop,dp(42));
  getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -274,8 +274,8 @@ public final class FaceActivity extends Activity {
   CheckBox barge=new CheckBox(this);barge.setTextColor(TEXT);barge.setText("播报中说「小赫小赫」打断（实验）");barge.setChecked(old.optBoolean("voice_interrupt",false));box.addView(barge);
   TextView hint=label("只连接可信家庭局域网。麦克风和唤醒回应的改动即时生效；连接信息需保存。",12,SUB);hint.setPadding(0,dp(4),0,dp(8));box.addView(hint);
   LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);page.addView(footer,new LinearLayout.LayoutParams(-1,-2));
-  Button end=action("结束对话",false),save=action("保存连接",true);
-  footer.addView(end);LinearLayout.LayoutParams saveLp=new LinearLayout.LayoutParams(-2,-2);saveLp.leftMargin=dp(8);footer.addView(save,saveLp);end.setOnClickListener(v->VoiceService.control("end"));
+  Button save=action("保存连接",true);
+  footer.addView(save,new LinearLayout.LayoutParams(-2,-2));
   save.setOnClickListener(v->{try{String h=host.getText().toString().trim(),key=token.getText().toString().trim();int n=Integer.parseInt(port.getText().toString().trim());if(key.isEmpty())key=savedToken(file);
  if(!h.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")||!java.net.InetAddress.getByName(h).isSiteLocalAddress()||n<1||n>65535||!key.matches("[0-9a-fA-F]{64}"))throw new IllegalArgumentException();
  JSONObject j=new JSONObject().put("host",h).put("port",n).put("token",key.toLowerCase(java.util.Locale.ROOT)).put("seconds",0).put("voice_interrupt",barge.isChecked());android.util.AtomicFile af=new android.util.AtomicFile(file);FileOutputStream o=af.startWrite();try{o.write(j.toString().getBytes("UTF-8"));af.finishWrite(o);}catch(Exception err){af.failWrite(o);throw err;}
@@ -286,6 +286,6 @@ public final class FaceActivity extends Activity {
   return page;
  }
  @Override protected void onResume(){super.onResume();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());dashboard.show(shown);restoreFace();VoiceService.sync(this);}
- @Override protected void onPause(){resumed=false;if(FaceBus.target==this)FaceBus.target=null;web.running(false);dashboard.show(PageRoute.NONE);stopPromptPreview();super.onPause();}
+ @Override protected void onPause(){resumed=false;syncRim();if(FaceBus.target==this)FaceBus.target=null;web.running(false);dashboard.show(PageRoute.NONE);stopPromptPreview();super.onPause();}
  @Override protected void onDestroy(){ready=false;if(drawer!=null)drawer.destroy();resetAnimation();dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
 }

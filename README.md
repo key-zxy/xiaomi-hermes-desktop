@@ -1,6 +1,6 @@
 # 小赫桌面 · xiaomi-hermes-desktop
 
-把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.14 预览。发布包可在 Releases 查阅。**
+把小米触屏音箱 LX04 当作 Hermes 的有表情的桌面助手。独立的普通 Android 应用；包名 `local.xiaohe.relay`。不刷系统，不读旧应用私有配置，不要求 root，不自带 Hermes API 密钥。目标：Android 8.1 / API 27、armeabi-v7a、800 × 480。**当前主线：0.1.15 预览。发布包可在 Releases 查阅。**
 
 ## 下载与预览
 
@@ -15,7 +15,7 @@
 
 在小赫页任意位置向上滑，打开本机应用；也可以轻触底部短条。应用列表可滚动；列表在顶部时，在任意位置向下滑可收起，列表还没回到顶部时，下滑只滚动列表。顶部短条和返回键也能收起。列表仅展示系统已启用且有普通启动入口的应用，不解禁任何被停用的应用。
 
-从任一页喊「小赫小赫」会切到小赫，短暂停顿、下一轮提问和播报都不离开。点击「结束对话」、原中继按现有空闲策略关闭会话，或连接失败时，才回到唤醒前的页面。会话内手动翻页优先，不会被回跳。空闲超时仍由原中继负责；无需换协议或服务器。
+从任一页喊「小赫小赫」会切到小赫，短暂停顿、下一轮提问和播报都不离开。会话开始时屏幕四边亮起琥珀色柔光，约一秒后稳定为微光；安静等你续问时仍亮着。中继结束会话、静音或掉线后，边缘立即熄灭。正常结束会回到唤醒前的页面。会话内手动翻页优先，不会被回跳。空闲超时仍由原中继负责；无需换协议或服务器。
 
 设备页显示 Android 系统内存、内部数据分区储存和系统 CPU 采样；若 ROM 不开放系统负载，则只显示明确标注为「小赫进程」的 CPU 占用。若读不到 CPU / SoC 传感器，显示不可用，不拿电池温度冒充。仅设备页可见时采样。进程百分比按所有可用核心总容量归一化，例如四核时占满一个核心约为 25%。权限来源：[Android Process](https://developer.android.com/reference/android/os/Process#getElapsedCpuTime()) 与 [HardwarePropertiesManager](https://developer.android.com/reference/android/os/HardwarePropertiesManager#getDeviceTemperatures(int,%20int))。若普通应用访问不到传感器，应用不会提权。LX04 上需要整机 CPU 和芯片温度时，在设备页按「授权硬件读取」，由 Android 的 Superuser / Magisk 界面处理授权。程序只运行固定的本地只读命令，不更改系统，也不读取中继或网络提供的命令；离开设备页停止采样。拒绝、请求超时或温度传感器不可读时，继续使用普通权限模式。
 
@@ -26,7 +26,7 @@
 1. 确保已有的 Hermes 局域网中继继续运行。应用连接的是原有 **音箱中继的 TCP 端口**（默认 18878），不是 Hermes Web、HTTP 或大模型 API。需要家庭内网 IP、端口和该音箱专用的 64 位十六进制令牌。
 2. 使用通常的 Android 安装方式安装 APK，先不要选“始终作为桌面”；**不用卸载旧 Bridge**。两个应用不能同时持有音箱麦克风，实际试用时先暂停旧应用的语音服务。
 3. 打开“小赫桌面”。长按脸部进入设置，填连接信息并允许麦克风。待机只在本机听关键词，说 **「小赫小赫」** 开始会话。开始在听后直接说；播报结束会回到聆听，接着问不用再喊。说“再见”由已有中继结束会话。
-4. 轻触脸可唤醒或打断思考/播报；长按脸部进入设置，用「麦克风静音」立即关闭或重新开启录音。静音时普通轻触不会打开麦克风。配置页里还能结束本次对话。“播报中说唤醒词打断”是实验选项，默认关闭；扬声器回声、误唤醒需真机调校。
+4. 轻触脸可唤醒或打断思考/播报；长按脸部进入设置，用「麦克风静音」立即关闭或重新开启录音。静音时普通轻触不会打开麦克风。在小赫页，对话时按系统返回键也能结束；桌面和配置页都不放结束按钮。“播报中说唤醒词打断”是实验选项，默认关闭；扬声器回声、误唤醒需真机调校。
 5. 设置只在本应用私有目录保存。配置完毕且没有静音时，系统开机完成后会尝试恢复前台语音服务；这是可选 HOME 候选，不会强行改掉现有桌面。系统后台限制、网络启动顺序和首次授权应在机上检查。试完可重新切回原桌面并恢复旧 Bridge。
 
 ## 主页与配置页
@@ -85,9 +85,10 @@ python tools/build.py --sdk "$env:ANDROID_HOME" --upstream path/to/xiaoai-voice-
 
 ## 验证及边界
 
-1. `javac -encoding UTF-8 -d <classes> app/java/local/xiaohe/relay/FaceScene.java tests/SceneTest.java`，然后 `java -cp <classes> SceneTest`。
-2. `python tests/run_wire.py <原音箱中继/lx04_relay.py>`。JVM 端使用与 APK 相同的 Wire 类，和 Python 原中继在 loopback 做两轮测试，STT、Hermes 和音频用固定测试数据。覆盖 PLAYED、序号、拒绝超长帧、interrupt、end；没有调用真实账号。
-3. 安装 JDK、FFmpeg（及 Noto Sans CJK 字体）。Linux 下执行 `bash tools/preview.sh`，默认输出到 `artifacts/`。GIF/MP4 共用同一个无损母片。画面由 App 共用的 Java 动作模型生成；桌面画布并非 Android 真机录屏，音量轨迹为合成输入。
+1. `javac -encoding UTF-8 -d <classes> app/java/local/xiaohe/relay/ConversationRim.java tests/ConversationRimTest.java`，然后 `java -cp <classes> local.xiaohe.relay.ConversationRimTest` 验证边缘光和生命周期。
+2. `javac -encoding UTF-8 -d <classes> app/java/local/xiaohe/relay/FaceScene.java tests/SceneTest.java`，然后 `java -cp <classes> SceneTest`。
+3. `python tests/run_wire.py <原音箱中继/lx04_relay.py>`。JVM 端使用与 APK 相同的 Wire 类，和 Python 原中继在 loopback 做两轮测试，STT、Hermes 和音频用固定测试数据。覆盖 PLAYED、序号、拒绝超长帧、interrupt、end；没有调用真实账号。
+4. 安装 JDK、FFmpeg（及 Noto Sans CJK 字体）。Linux 下执行 `bash tools/preview.sh`，默认输出到 `artifacts/`。GIF/MP4 共用同一个无损母片。画面由 App 共用的 Java 动作模型生成；桌面画布并非 Android 真机录屏，音量轨迹为合成输入。
  
 ## 平面眼睛 / 0.1.2-preview
 
