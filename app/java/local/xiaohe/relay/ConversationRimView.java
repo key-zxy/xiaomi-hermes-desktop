@@ -16,16 +16,26 @@ final class ConversationRimView extends View {
  private final RectF[] dst=new RectF[8];
  private Bitmap tile;
  private long onset;
+ private boolean queued;
+ private final Runnable tick=()->{queued=false;if(drawable())invalidate();};
  ConversationRimView(Context ctx){super(ctx);
   setClickable(false);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
   setVisibility(GONE);
   for(int i=0;i<8;i++){src[i]=new Rect();dst[i]=new RectF();}
  }
  void sync(boolean show,long startedAt){
-  if(!show){if(getVisibility()!=GONE)setVisibility(GONE);return;}
+  if(!show){cancelTick();if(getVisibility()!=GONE)setVisibility(GONE);return;}
   if(getVisibility()==VISIBLE&&onset==startedAt)return;
-  onset=startedAt;setVisibility(VISIBLE);invalidate();
+  cancelTick();onset=startedAt;setVisibility(VISIBLE);invalidate();
  }
+ private boolean drawable(){return isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE;}
+ private void cancelTick(){if(queued){removeCallbacks(tick);queued=false;}}
+ @Override protected void onWindowVisibilityChanged(int v){
+  super.onWindowVisibilityChanged(v);
+  if(v!=VISIBLE)cancelTick();
+  else if(drawable())invalidate();
+ }
+ @Override protected void onDetachedFromWindow(){cancelTick();super.onDetachedFromWindow();}
  @Override protected void onSizeChanged(int w,int h,int ow,int oh){
   super.onSizeChanged(w,h,ow,oh);int cap=ConversationRim.CAP;
   float size=cap*Math.min(w/800f,h/480f);
@@ -36,7 +46,7 @@ final class ConversationRimView extends View {
   }
  }
  @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);
-  if(getVisibility()!=VISIBLE)return;
+  if(!drawable())return;
   if(tile==null){int n=ConversationRim.TILE;int[] pixels=new int[n*n];
    for(int y=0;y<n;y++)for(int x=0;x<n;x++)pixels[y*n+x]=ConversationRim.texel(x,y);
    tile=Bitmap.createBitmap(pixels,n,n,Bitmap.Config.ARGB_8888);
@@ -44,7 +54,7 @@ final class ConversationRimView extends View {
   long age=Math.max(0,SystemClock.uptimeMillis()-onset);
   ink.setAlpha(ConversationRim.alpha(age));
   for(int i=0;i<8;i++)canvas.drawBitmap(tile,src[i],dst[i],ink);
-  // The settled rim is entirely static. No animator, polling or idle render loop.
-  if(age<ConversationRim.SETTLE_MS)postInvalidateDelayed(Math.min(32,ConversationRim.SETTLE_MS-age));
+  // One pending callback, roughly 18 fps only while the rim is on screen.
+  if(!queued)queued=postDelayed(tick,ConversationRim.FRAME_MS);
  }
 }
