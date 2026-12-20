@@ -17,7 +17,7 @@ public final class DeviceMetricsTest {
   check(DeviceMetrics.processShare(2,1000,1,2000,4)==-1&&DeviceMetrics.processShare(1,2000,2,2000,4)==-1,"reject reset and zero intervals");
   check(DeviceMetrics.processShare(-1,-1,10,1200,4)==-1&&DeviceMetrics.processShare(10,1200,10,2200,4)==0,"first sample and true idle");
   check("1.00 GHz".equals(DeviceMetrics.frequency("1000000"))&&DeviceMetrics.frequency("0")==null&&DeviceMetrics.frequency("x")==null,"frequency is separate from CPU utilization");
-  String good="LX04R1\ncpu 10 0 10 70 10 0 0 0\nmtktscpu\n57300\n";
+  String good="HardwareProfileR1\ncpu 10 0 10 70 10 0 0 0\nmtktscpu\n57300\n";
   RootMetrics.Reading first=RootMetrics.parse(good,1000);
   RootMetrics.Reading second=RootMetrics.parse(good.replace("10 0 10 70 10","20 0 10 75 15"),2500);
   check(first!=null&&first.celsius==57.3d,"CPU thermal sensor and counters");

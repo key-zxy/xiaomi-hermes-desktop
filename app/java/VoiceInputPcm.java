@@ -1,7 +1,7 @@
 /**
  * Convert local interleaved PCM16 into the relay's fixed 16 kHz stereo stream.
- * The two native LX04 channels stay separate and bit-exact at 16 kHz (the server
- * chooses the speech channel). Mono on phones is mirrored; it is never treated
+ * The two native HardwareProfile channels stay separate and bit-exact at 16 kHz (the server
+ * chooses the speech channel). Mono on devices is mirrored; it is never treated
  * as alternating left and right samples. State survives short/non-blocking reads.
  */
 final class VoiceInputPcm {

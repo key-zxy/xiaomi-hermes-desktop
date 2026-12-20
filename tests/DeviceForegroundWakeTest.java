@@ -1,7 +1,7 @@
 package local.xiaohe.relay;
 
-/** App-independent checks; real microphone and vendor focus/locking require a device. */
-public final class PhoneForegroundWakeTest {
+/** App-independent checks; real microdevice and vendor focus/locking require a device. */
+public final class DeviceForegroundWakeTest {
     private static int assertions;
     private static void ok(boolean condition, String why) {
         if (!condition) throw new AssertionError(why);

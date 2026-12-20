@@ -26,7 +26,7 @@ final class CaptureInput implements AutoCloseable {
             if(min<=0)continue;
             AudioRecord candidate=null;
             try {
-                // 1.2 s is the proven LX04 driver buffer, scaled for the actual hardware
+                // 1.2 s is the profile-provided driver buffer, scaled for the actual hardware
                 // format. Never upload pre-wake samples from it.
                 candidate=new AudioRecord(MediaRecorder.AudioSource.MIC,rate,cfg,
                         AudioFormat.ENCODING_PCM_16BIT,Math.max(min,rate*ch*12/5));

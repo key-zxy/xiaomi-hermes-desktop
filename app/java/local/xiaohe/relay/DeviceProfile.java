@@ -1,16 +1,16 @@
 package local.xiaohe.relay;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 
-/** The classic LX04 APK intentionally keeps its original firmware behavior. */
+/** Runtime device profile selected by configuration, never inferred from manufacturer/model. */
 public final class DeviceProfile {
+ private static final String PREFS="xiaohe_device";
  private DeviceProfile(){}
- // Do not use the package check below for microphones: the universal APK can run on the same LX04.
- public static boolean lx04Hardware(){
-  return SpeakerMicProfile.lx04(android.os.Build.MANUFACTURER,android.os.Build.MODEL,android.os.Build.DEVICE);
- }
- public static boolean speakerMicrophone(Context context){return isLx04(context)||lx04Hardware();}
- public static boolean isLx04(Context context){
-  return "local.xiaohe.relay".equals(context.getPackageName());
- }
+ private static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
+ public static String id(Context c){return prefs(c).getString("profile_id","android");}
+ public static boolean speakerMicrodevice(Context c){return prefs(c).getBoolean("hardware_capture",false);}
+ public static boolean isSpeakerMode(Context c){return speakerMicrodevice(c);}
+ public static boolean hardwareCaptureProfile(){return false;}
+ public static boolean isProfile(Context c,String id){return id!=null&&id.equals(id(c));}
 }

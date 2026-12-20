@@ -43,7 +43,7 @@ STUBS = {
  public static volatile long rendered,queued;public static volatile boolean sealed; public static volatile int drained,resets;
  public static void replyProgress(long played,long submitted,boolean end){queued=submitted;sealed=end;rendered=played;}public static void replyDrained(){drained++;} public static void resetCaption(){rendered=queued=0;sealed=false;resets++;}public static void transcription(org.json.JSONObject p){}
 }''',
-    "local/xiaohe/relay/DeviceProfile": r'''public class DeviceProfile {public static boolean speaker;public static boolean isLx04(Object c){return speaker;}public static boolean speakerMicrophone(Object c){return speaker;}}''',
+    "local/xiaohe/relay/DeviceProfile": r'''public class DeviceProfile {public static boolean speaker;public static boolean isSpeakerMode(Object c){return speaker;}public static boolean speakerMicrophone(Object c){return speaker;}}''',
     "local/xiaohe/relay/WakePrompt": r'''public class WakePrompt {
  public static boolean safeToCapture(java.util.function.BooleanSupplier b){return b.getAsBoolean();}
  public static boolean mayPlayAtWake(Object c){return false;}public static Cue atWake(Object c){return null;}

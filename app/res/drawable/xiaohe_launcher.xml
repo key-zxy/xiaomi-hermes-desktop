@@ -1,6 +1,23 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#19171D" android:pathData="M25,3H83Q105,3 105,25V83Q105,105 83,105H25Q3,105 3,83V25Q3,3 25,3Z"/>
-    <path android:strokeColor="#B87849" android:strokeWidth="2" android:pathData="M29,10H79Q98,10 98,29V79Q98,98 79,98H29Q10,98 10,79V29Q10,10 29,10Z"/>
-    <path android:fillColor="#FFCD91" android:pathData="M37,35Q43,35 43,41V64Q43,70 37,70H34Q28,70 28,64V41Q28,35 34,35Z M74,35Q80,35 80,41V64Q80,70 74,70H71Q65,70 65,64V41Q65,35 71,35Z"/>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Warm-gold halo matching the conversation rim. -->
+    <path android:fillColor="#121116"
+        android:pathData="M27,3H81Q105,3 105,27V81Q105,105 81,105H27Q3,105 3,81V27Q3,3 27,3Z"/>
+    <path android:strokeColor="#26D99A5C" android:strokeWidth="7"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M29,8H79Q100,8 100,29V79Q100,100 79,100H29Q8,100 8,79V29Q8,8 29,8Z"/>
+    <path android:strokeColor="#59E1A263" android:strokeWidth="4"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M30,11H78Q97,11 97,30V78Q97,97 78,97H30Q11,97 11,78V30Q11,11 30,11Z"/>
+    <path android:strokeColor="#E5C083" android:strokeWidth="1.6"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M31,15H77Q93,15 93,31V77Q93,93 77,93H31Q15,93 15,77V31Q15,15 31,15Z"/>
+    <!-- Xiaohe's two rounded eyes remain the central recognition element. -->
+    <path android:fillColor="#FFD59C"
+        android:pathData="M37,34Q44,34 44,41V65Q44,72 37,72H33Q26,72 26,65V41Q26,34 33,34Z"/>
+    <path android:fillColor="#FFD59C"
+        android:pathData="M75,34Q82,34 82,41V65Q82,72 75,72H71Q64,72 64,65V41Q64,34 71,34Z"/>
+    <path android:fillColor="#FFF0D4" android:pathData="M35,38Q39,38 39,42V48Q39,51 35,51Z"/>
+    <path android:fillColor="#FFF0D4" android:pathData="M73,38Q77,38 77,42V48Q77,51 73,51Z"/>
 </vector>

@@ -24,7 +24,7 @@ public final class PortablePcmTest {
    short[] src=new short[hz*ch*2]; for(int i=0;i<src.length;i++)src[i]=(short)r.nextInt();
    short[] out=render(src,hz,ch,true);
    ok(Arrays.equals(out,render(src,hz,ch,false)),hz+"/"+ch+" independent of arbitrary partial/chunked reads");
-   if(hz==16000 && ch==2)ok(Arrays.equals(out,src),"LX04 left and right are both bit-exact");
+   if(hz==16000 && ch==2)ok(Arrays.equals(out,src),"HardwareProfile left and right are both bit-exact");
    if(ch==1){boolean eq=true;for(int j=0;j<out.length;j+=2)eq&=out[j]==out[j+1];ok(eq,"mono is mirrored for every frame");}
    for(int i=0;i<src.length;i++)src[i]=(short)(ch==1||i%2==0?-32768:32767);
    short[] dc=render(src,hz,ch,true);

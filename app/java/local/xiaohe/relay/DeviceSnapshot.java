@@ -3,11 +3,11 @@ package local.xiaohe.relay;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Display-only, optional output of the locally authorized LX04 read-only sampler. */
+/** Display-only, optional output of the locally authorized HardwareProfile read-only sampler. */
 final class DeviceSnapshot {
- static final String FILE_NAME="lx04-metrics-v1.txt";
+ static final String FILE_NAME="hardware-profile-metrics-v1.txt";
  static final int LIMIT=128;
- private static final Pattern LINE=Pattern.compile("LX04M1 ([0-9]{1,14}) ([0-9]{1,4}) (-?[0-9]{1,6})(?:\\r?\\n)?");
+ private static final Pattern LINE=Pattern.compile("HardwareProfileM1 ([0-9]{1,14}) ([0-9]{1,4}) (-?[0-9]{1,6})(?:\\r?\\n)?");
  final long uptime;
  final int cpuTenths,cpuMilliC;
  private DeviceSnapshot(long uptime,int cpuTenths,int cpuMilliC){this.uptime=uptime;this.cpuTenths=cpuTenths;this.cpuMilliC=cpuMilliC;}

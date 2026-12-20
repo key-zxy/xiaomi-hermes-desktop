@@ -34,7 +34,7 @@ final class DesktopPagesEditor {
  private void repaint(){apply();paint();}
  private void paint(){
   root.removeAllViews();
-  LinearLayout card=ui.phoneCard(root,"页面设置","页面组合");
+  LinearLayout card=ui.deviceCard(root,"页面设置","页面组合");
   boolean wide=ui.getResources().getConfiguration().screenWidthDp>=570;
   LinearLayout.LayoutParams pane=(LinearLayout.LayoutParams)card.getLayoutParams();
   pane.height=wide?-1:ui.dp(355);pane.bottomMargin=0;card.setLayoutParams(pane);
@@ -120,7 +120,7 @@ final class DesktopPagesEditor {
   if(page.id>=10){
    TextView note=ui.label("组件",11,Dashboard.SUB);details.addView(note);
    LinearLayout available=new LinearLayout(ui);available.setGravity(Gravity.CENTER_VERTICAL);
-   for(PhoneComponent component:PhoneComponent.values()){
+   for(DeviceComponent component:DeviceComponent.values()){
     android.widget.CheckBox choose=new android.widget.CheckBox(ui);
     choose.setText(component.label);choose.setTextColor(Dashboard.TEXT);choose.setChecked((page.parts&component.flag)!=0);
     available.addView(choose,new LinearLayout.LayoutParams(0,-2,1));
@@ -132,7 +132,7 @@ final class DesktopPagesEditor {
    }
    details.addView(available);
   }
-  for(PhoneComponent component:PhoneComponent.values())if((page.parts&component.flag)!=0)
+  for(DeviceComponent component:DeviceComponent.values())if((page.parts&component.flag)!=0)
    component.settings(page,(label,values,i,update)->ui.displayChoice(details,label,values,i,value->{update.accept(value);apply();}));
   LinearLayout actions=new LinearLayout(ui);actions.setGravity(Gravity.CENTER_VERTICAL);
   Button launch=ui.action(plan.start==page.id?"启动页：此页":"设为启动页",false);launch.setEnabled(page.on);
@@ -155,14 +155,14 @@ final class DesktopPagesEditor {
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,ui.dp(40));lp.leftMargin=ui.dp(4);return lp;
  }
  private void addPage(){
-  final boolean[] selectedParts=new boolean[PhoneComponent.values().length];selectedParts[0]=true;
+  final boolean[] selectedParts=new boolean[DeviceComponent.values().length];selectedParts[0]=true;
   String[] labels=new String[selectedParts.length];
-  for(int i=0;i<labels.length;i++)labels[i]=PhoneComponent.values()[i].label;
+  for(int i=0;i<labels.length;i++)labels[i]=DeviceComponent.values()[i].label;
   AlertDialog dialog=new AlertDialog.Builder(ui,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle("添加自定义页")
    .setMultiChoiceItems(labels,selectedParts,(d,which,checked)->selectedParts[which]=checked)
    .setNegativeButton("取消",null).setPositiveButton("添加",null).create();
   dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-   int parts=0;for(int i=0;i<labels.length;i++)if(selectedParts[i])parts|=PhoneComponent.values()[i].flag;
+   int parts=0;for(int i=0;i<labels.length;i++)if(selectedParts[i])parts|=DeviceComponent.values()[i].flag;
    DesktopPagePlan.Page item=plan.add(parts,0);
    if(item==null){android.widget.Toast.makeText(ui,"请至少选择一个组件",android.widget.Toast.LENGTH_SHORT).show();return;}
    selected=item.id;dialog.dismiss();repaint();

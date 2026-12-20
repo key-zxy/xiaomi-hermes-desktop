@@ -9,11 +9,11 @@ import java.util.Locale;
 import java.util.Set;
 
 /** Compile Mandarin ppinyin (initial + toned final) against the actual model vocabulary. */
-public final class PhoneWakeRule {
+public final class WakeRule {
     private static final String[] INITIALS = {"zh","ch","sh","b","p","m","f","d","t","n",
             "l","g","k","h","j","q","x","r","z","c","s","y","w"};
     private static final String TONED = "\u0304\u0301\u030c\u0300";
-    private PhoneWakeRule() {}
+    private WakeRule() {}
 
     static String normalizePhrase(String phrase) {
         if (phrase == null || phrase.length() > 24)

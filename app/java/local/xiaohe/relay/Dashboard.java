@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
-/** Native, low-motion panels for phones, tablets and the original LX04. The voice screen remains independent. */
+/** Native, low-motion panels for devices, tablets and configured hardware profiles. The voice screen remains independent. */
 final class Dashboard {
  static final int BG=0xff111115, CARD=0xff1b1a20, TEXT=0xfff3e6d9, SUB=0xffbaaca0, AMBER=0xffffcd91, DIM=0xff3b3330, BORDER=0xff302a2c;
  private final Context context;
@@ -47,7 +47,7 @@ final class Dashboard {
   this(context,ui,navigate,()->Weather.city(VoiceService.prefs(context).getInt(Weather.CITY,0)),null);
  }
  Dashboard(Context context,Handler ui,IntConsumer navigate,java.util.function.IntSupplier cityChoice,java.util.function.IntSupplier refreshSeconds){
-  this.context=context;this.speaker=DeviceProfile.isLx04(context);this.ui=ui;this.navigate=navigate;
+  this.context=context;this.speaker=DeviceProfile.isSpeakerMode(context);this.ui=ui;this.navigate=navigate;
   this.cityChoice=cityChoice;this.refreshSeconds=refreshSeconds;
  }
  private int dp(float n){return Math.round(n*context.getResources().getDisplayMetrics().density);}
@@ -88,7 +88,7 @@ final class Dashboard {
  }
  View device(){
   if(deviceView!=null)return deviceView;
-  if(!speaker)return phoneDevice();
+  if(!speaker)return deviceDevice();
   LinearLayout layout=column();deviceView=wrap(layout);
   LinearLayout header=new LinearLayout(context);header.setGravity(Gravity.CENTER_VERTICAL);
   header.addView(medium("设备状态",22,TEXT),new LinearLayout.LayoutParams(0,-2,1));
@@ -102,7 +102,7 @@ final class Dashboard {
   rootOption.setOnClickListener(v->{
    if(rootEnabled||rootRequest!=null){rootEnabled=false;rootError=false;pauseRoot();paintDevice();}
    else new android.app.AlertDialog.Builder(context,android.app.AlertDialog.THEME_DEVICE_DEFAULT_DARK)
-    .setTitle("读取 LX04 硬件指标")
+    .setTitle("读取设备硬件指标")
     .setMessage("通过系统 Superuser / Magisk 授权，读取整机 CPU 负载和芯片温度。不更改系统；只在设备页采样，关闭应用后需重新开启。")
     .setNegativeButton("取消",null).setPositiveButton("请求授权",(d,n)->requestRoot(true)).show();
   });
@@ -130,7 +130,7 @@ final class Dashboard {
   if(speaker)layout.addView(footer(PageRoute.DEVICE,"时钟",PageRoute.CLOCK,"设置",PageRoute.CONFIG),new LinearLayout.LayoutParams(-1,dp(speaker?38:48)));
   return deviceView;
  }
- private View phoneDevice(){
+ private View deviceDevice(){
   LinearLayout layout=column();deviceView=wrap(layout);
   LinearLayout top=new LinearLayout(context);top.setGravity(Gravity.CENTER_VERTICAL);
   top.addView(medium("设备状态",23,TEXT),new LinearLayout.LayoutParams(0,-2,1));

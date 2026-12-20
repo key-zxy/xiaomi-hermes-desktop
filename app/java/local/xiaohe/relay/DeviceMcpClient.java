@@ -16,14 +16,14 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
-/** Phone-only opt-in. Foreground activity owns the outbound control channel, never the system. */
-final class PhoneMcpClient {
- static final String KEY="phone_mcp_pair_key", ENABLED="phone_mcp_active";
+/** Device-only opt-in. Foreground activity owns the outbound control channel, never the system. */
+final class DeviceMcpClient {
+ static final String KEY="device_mcp_pair_key", ENABLED="device_mcp_active";
  private final FaceActivity owner;
  private Endpoint current;
- PhoneMcpClient(FaceActivity owner){this.owner=owner;}
+ DeviceMcpClient(FaceActivity owner){this.owner=owner;}
  void sync(){
-  if(!owner.phoneMcpVisible()){stop();return;}
+  if(!owner.deviceMcpVisible()){stop();return;}
   try {
    File f=new File(owner.getFilesDir(),"service-config.json");if(!f.isFile()||f.length()>4096){stop();return;}
    JSONObject cfg;
@@ -31,7 +31,7 @@ final class PhoneMcpClient {
     byte[] chunk=new byte[1024];int n;while((n=in.read(chunk))>0){if(out.size()+n>4096)throw new IOException("config");out.write(chunk,0,n);}
     cfg=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
    }
-   PhoneConnectionDraft voice=PhoneConnectionDraft.checked(cfg.getString("host"),Integer.toString(cfg.getInt("port")),cfg.getString("token"),"");
+   DeviceConnectionDraft voice=DeviceConnectionDraft.checked(cfg.getString("host"),Integer.toString(cfg.getInt("port")),cfg.getString("token"),"");
    String key=cfg.optString("mcp_key","");
    // Honor existing successful opt-in pairs during the transition; new pairs need only one code.
    if(!cfg.has("mcp_key")){
@@ -47,7 +47,7 @@ final class PhoneMcpClient {
  private final class Endpoint implements Runnable {
   final String host,key;
   final int port;
-  final Thread worker=new Thread(this,"xiaohe-phone-mcp");
+  final Thread worker=new Thread(this,"xiaohe-device-mcp");
   volatile boolean live=true,paired;
   private final Object lock=new Object();
   private Socket link;
@@ -71,7 +71,7 @@ final class PhoneMcpClient {
     socket.connect(new InetSocketAddress(host,port),4000);socket.setTcpNoDelay(true);socket.setSoTimeout(26000);
     DataInputStream in=new DataInputStream(socket.getInputStream());
     DataOutputStream out=new DataOutputStream(socket.getOutputStream());
-    // Same established authenticated wire as the LX04; separate credential, no shared pairing state.
+    // Same established authenticated wire as the HardwareProfile; separate credential, no shared pairing state.
     String client=RemoteWire.nonce();
     send(out,new JSONObject().put("type","xiaohe-control-v1").put("nonce",client));
     JSONObject first=read(in);String server=first.getString("nonce"),tag=client+":"+server;
@@ -93,8 +93,8 @@ final class PhoneMcpClient {
   }
   private JSONObject dispatch(JSONObject request)throws Exception {
    FutureTask<JSONObject> task=new FutureTask<>(()->{
-    if(!live||current!=this||!owner.phoneMcpVisible())throw new IllegalArgumentException("device_not_foreground");
-    return owner.phoneMcpRequest(request);
+    if(!live||current!=this||!owner.deviceMcpVisible())throw new IllegalArgumentException("device_not_foreground");
+    return owner.deviceMcpRequest(request);
    });
    if(!FaceBus.ui.post(task))throw new IOException("ui");
    try{return task.get(2100,TimeUnit.MILLISECONDS);}

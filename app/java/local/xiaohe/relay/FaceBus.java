@@ -51,6 +51,10 @@ public final class FaceBus {
  default:if(!"timeout".equals(state)||activeVoice==0)publish("standby","");}});}
  public static void relay(JSONObject p){
   String s=p.optString("state","");
+  if ("OTHER_DEVICE_RESPONDED".equals(p.optString("status"))) {
+   ui.post(()->{if(!blocked)publish("standby","已有其他设备回应");});
+   return;
+  }
   if(!VoicePhase.recognized(s))return;
   // No remote detail/name/arguments are shown while recognizing, thinking, or using a tool.
   JSONObject c=p.optJSONObject("current");

@@ -7,13 +7,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Exact page capability surface; validates an entire request before mutating any state. */
-final class PhonePageCommands {
- private PhonePageCommands(){}
+final class DevicePageCommands {
+ private DevicePageCommands(){}
  static final String[] OPS={"list_pages","create_page","delete_page","update_page","set_startup_page"};
  static boolean accepts(String op){return Arrays.asList(OPS).contains(op);}
  static JSONObject list(DesktopPagePlan plan)throws JSONException {
   JSONArray types=new JSONArray();
-  for(PhoneComponent c:PhoneComponent.values())types.put(new JSONObject().put("id",name(c)).put("label",c.label));
+  for(DeviceComponent c:DeviceComponent.values())types.put(new JSONObject().put("id",name(c)).put("label",c.label));
   JSONArray pages=new JSONArray();
   for(DesktopPagePlan.Page p:plan.pages)pages.put(page(p).put("position",pages.length()).put("removable",p.id>=10));
   return new JSONObject().put("components",types).put("pages",pages)
@@ -21,13 +21,13 @@ final class PhonePageCommands {
  }
  static JSONObject page(DesktopPagePlan.Page p)throws JSONException {
   JSONArray types=new JSONArray();
-  for(PhoneComponent c:PhoneComponent.values())if((p.parts&c.flag)!=0)types.put(name(c));
+  for(DeviceComponent c:DeviceComponent.values())if((p.parts&c.flag)!=0)types.put(name(c));
   JSONObject row=new JSONObject().put("id",p.id).put("title",p.title).put("enabled",p.on).put("components",types);
   if((p.parts&DesktopPagePlan.CLOCK)!=0)row.put("weather_city_index",p.city);
   if((p.parts&DesktopPagePlan.DEVICE)!=0)row.put("refresh_seconds",p.refresh);
   return row;
  }
- static String name(PhoneComponent c){return c.name().toLowerCase(java.util.Locale.ROOT);}
+ static String name(DeviceComponent c){return c.name().toLowerCase(java.util.Locale.ROOT);}
  static void fields(JSONObject o,String... allowed){
   Iterator<String> keys=o.keys();
   while(keys.hasNext())if(!Arrays.asList(allowed).contains(keys.next()))throw invalid("invalid_args");
@@ -50,11 +50,11 @@ final class PhonePageCommands {
  }
  static int parts(JSONObject o){
   JSONArray src=o.optJSONArray("components");
-  if(src==null||src.length()<1||src.length()>PhoneComponent.values().length)throw invalid("invalid_components");
+  if(src==null||src.length()<1||src.length()>DeviceComponent.values().length)throw invalid("invalid_components");
   int flags=0;
   for(int i=0;i<src.length();i++){
    Object raw=src.opt(i);int bit=0;
-   for(PhoneComponent c:PhoneComponent.values())if(name(c).equals(raw))bit=c.flag;
+   for(DeviceComponent c:DeviceComponent.values())if(name(c).equals(raw))bit=c.flag;
    if(bit==0||(flags&bit)!=0)throw invalid("invalid_components");flags|=bit;
   }
   return flags;

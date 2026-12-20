@@ -1,5 +1,5 @@
 import local.xiaohe.relay.FaceScene;
-import local.xiaohe.relay.MicrophoneMeter;
+import local.xiaohe.relay.MicrodeviceMeter;
 public final class SceneTest implements FaceScene.Paint {
  int frames,checks,n,captionCount,ink,segments,marks,holes; double signature;double[] x=new double[2],y=new double[2],h=new double[2];String line;
  double fill,leftBar; int fillInk;
@@ -48,7 +48,7 @@ public final class SceneTest implements FaceScene.Paint {
   ok(ink==FaceScene.DIM&&h[0]<12&&line.contains("点击恢复")&&f.nextDelay(10)>50000,"muted/recovery");
   f.event("offline","长按检查连接",10.1);runTo(f,10.1,11.0);ok(h[0]>53&&ink==FaceScene.DIM&&line.equals("长按检查连接"),"offline/recovery");
   f.event("void","",11.1);ok(f.state().equals("offline"),"invalid state ignored");
-  MicrophoneMeter mic=new MicrophoneMeter();FaceScene quick=new FaceScene();
+  MicrodeviceMeter mic=new MicrodeviceMeter();FaceScene quick=new FaceScene();
   quick.event("waking","",0);quick.event("listening","",.1);one(quick,.1);
   short[] packet=new short[640];
   for(int i=0;i<320;i++){packet[i*2]=1200;packet[i*2+1]=(short)(15000*Math.sin(i*.19));}

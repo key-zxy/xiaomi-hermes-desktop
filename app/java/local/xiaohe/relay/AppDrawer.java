@@ -51,7 +51,7 @@ final class AppDrawer extends FrameLayout {
   App(ComponentName target,String label,Drawable icon){this.target=target;this.label=label;this.icon=icon;}
  }
  AppDrawer(Activity owner,Handler ui,Runnable close){
-  super(owner);this.owner=owner;this.speaker=DeviceProfile.isLx04(owner);this.ui=ui;this.close=close;setBackgroundColor(BG);setClickable(true);
+  super(owner);this.owner=owner;this.speaker=DeviceProfile.isSpeakerMode(owner);this.ui=ui;this.close=close;setBackgroundColor(BG);setClickable(true);
   LinearLayout stack=new LinearLayout(owner);stack.setOrientation(LinearLayout.VERTICAL);stack.setPadding(dp(21),0,dp(21),dp(10));
   addView(stack,new LayoutParams(-1,-1));
   FrameLayout pull=new FrameLayout(owner);pull.setFocusable(true);pull.setContentDescription("收起应用列表");

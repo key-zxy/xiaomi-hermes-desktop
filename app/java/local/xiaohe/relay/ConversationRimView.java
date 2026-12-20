@@ -122,7 +122,7 @@ final class ConversationRimView extends View {
     shape.setLocalMatrix(stretch);
    }
    sweep=new SweepGradient(0,0,ConversationRim.colors(bloom),null);
-   // Mixed bitmap/sweep shaders work on the LX04's API 27 without a saveLayer.
+   // Mixed bitmap/sweep shaders work on the HardwareProfile's API 27 without a saveLayer.
    ink.setShader(new ComposeShader(shape,sweep,PorterDuff.Mode.SRC_IN));
   }
   void draw(Canvas canvas,Matrix rotation,int alpha){

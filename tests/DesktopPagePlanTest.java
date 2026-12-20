@@ -31,13 +31,13 @@ final class DesktopPagePlanTest {
   for(int i=0;i<12;i++)q.add(1,0);check(q.pages.size()==DesktopPagePlan.LIMIT);
   check(DesktopPagePlan.name("    ","Fallback").equals("Fallback"));
   String key="a".repeat(64);
-  PhoneConnectionDraft d=PhoneConnectionDraft.checked("10.0.2.1","18879","",key);
+  DeviceConnectionDraft d=DeviceConnectionDraft.checked("10.0.2.1","18879","",key);
   check(d!=null&&d.token.equals(key)&&d.port==18879);
-  check(PhoneConnectionDraft.checked("10.0.2.","18879","",key)==null);
-  check(PhoneConnectionDraft.checked("8.8.8.8","18879","",key)==null);
-  check(PhoneConnectionDraft.checked("10.0.2.1","65536","",key)==null);
-  check(PhoneConnectionDraft.checked("10.0.2.1","18879","partial",key)==null);
-  check(PhoneConnectionDraft.checked("10.0.2.1","18879","","")==null);
+  check(DeviceConnectionDraft.checked("10.0.2.","18879","",key)==null);
+  check(DeviceConnectionDraft.checked("8.8.8.8","18879","",key)==null);
+  check(DeviceConnectionDraft.checked("10.0.2.1","65536","",key)==null);
+  check(DeviceConnectionDraft.checked("10.0.2.1","18879","partial",key)==null);
+  check(DeviceConnectionDraft.checked("10.0.2.1","18879","","")==null);
   System.out.println("PASS "+total+" page composition, swipe/wake and connection guard checks");
  }
 }

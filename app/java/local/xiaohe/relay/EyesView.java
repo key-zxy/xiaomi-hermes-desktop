@@ -17,7 +17,7 @@ public final class EyesView extends View implements FaceScene.Paint {
   super.onSizeChanged(w,h,oldW,oldH);
   density=getResources().getDisplayMetrics().density;
   float sp18=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,18,getResources().getDisplayMetrics());
-  PhoneViewport f=new PhoneViewport(w,h,density,sp18);
+  DeviceViewport f=new DeviceViewport(w,h,density,sp18);
   portrait=f.portrait;faceScale=f.faceScale;markScale=f.markScale;eyeY=f.eyeY;markY=f.markY;
   captionEnd=f.captionEnd;captionTextPx=f.captionTextPx;captionWidth=f.captionWidth;
   lines=null;
@@ -53,7 +53,7 @@ public final class EyesView extends View implements FaceScene.Paint {
  void running(boolean b){active=b;removeCallbacks(redraw);if(b)invalidate();}
  @Override protected void onDetachedFromWindow(){removeCallbacks(redraw);super.onDetachedFromWindow();}
  @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);if(!active)return;c=canvas;double t=now();c.save();
- // Wide windows use the established 800×480 stage. On a phone the face and transcript
+ // Wide windows use the established 800×480 stage. On a device the face and transcript
  // have independent anchors, so neither is a tiny landscape strip in a tall window.
  if(!portrait){float scale=Math.min(getWidth()/800f,getHeight()/480f);
   c.translate((getWidth()-800*scale)/2,(getHeight()-480*scale)/2);c.scale(scale,scale);}
@@ -120,11 +120,11 @@ public final class EyesView extends View implements FaceScene.Paint {
 
 
 /** Geometry only; width/height describe the actual available face pane after insets and controls. */
-final class PhoneViewport {
+final class DeviceViewport {
  final boolean portrait;
  final float faceScale,markScale,eyeY,markY,captionEnd,captionTextPx;
  final int captionWidth;
- PhoneViewport(int width,int height,float density,float font18Px){
+ DeviceViewport(int width,int height,float density,float font18Px){
   int w=Math.max(1,width),h=Math.max(1,height);
   portrait=h>w;
   faceScale=Math.min(Math.min(w/455f,h/530f),density*1.7f);

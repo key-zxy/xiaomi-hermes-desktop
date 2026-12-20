@@ -4,7 +4,7 @@ import android.view.View;
 import java.util.function.IntConsumer;
 
 /** Registry of trusted, compiled renderers. Each contributes its own preference controls. */
-enum PhoneComponent {
+enum DeviceComponent {
  CLOCK(DesktopPagePlan.CLOCK,PageRoute.CLOCK,"时间天气"){
   View mount(Dashboard d){return d.clock();}
   void settings(DesktopPagePlan.Page p,Editor e){
@@ -21,7 +21,7 @@ enum PhoneComponent {
  interface Editor {void choice(String label,String[] options,int selected,IntConsumer update);}
  final int flag,route;
  final String label;
- PhoneComponent(int flag,int route,String label){this.flag=flag;this.route=route;this.label=label;}
+ DeviceComponent(int flag,int route,String label){this.flag=flag;this.route=route;this.label=label;}
  abstract View mount(Dashboard dashboard);
  abstract void settings(DesktopPagePlan.Page page,Editor editor);
 }

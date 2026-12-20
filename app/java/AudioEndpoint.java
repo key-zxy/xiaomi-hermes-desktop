@@ -17,6 +17,7 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.UUID;
 import org.json.JSONObject;
 
 /** Finite manual endpoint over a token-authenticated private LAN connection. */
@@ -57,11 +58,31 @@ public final class AudioEndpoint {
         socket.setSoTimeout(15000);
         in = new DataInputStream(socket.getInputStream());
         out = new DataOutputStream(socket.getOutputStream());
-        JSONObject hello = new JSONObject(); hello.put("version",1); hello.put("rate",16000);
+        JSONObject hello = new JSONObject(); hello.put("version",2); hello.put("rate",16000);
         hello.put("channels",2); hello.put("captions",true); hello.put("token",cfg.getString("token"));
+        String deviceId = cfg.optString("device_id", "").trim();
+        if (deviceId.isEmpty()) {
+            String androidId = android.provider.Settings.Secure.getString(
+                    PcmPlayer.appContext.getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            deviceId = (androidId == null || androidId.trim().isEmpty())
+                    ? "android-" + android.os.Build.MODEL : "android-" + androidId.trim();
+        }
+        hello.put("device_id", deviceId);
+        hello.put("wake_id", UUID.randomUUID().toString());
+        hello.put("wake_confidence", cfg.optDouble("wake_confidence", spokenWake ? 1.0 : 0.8));
+        hello.put("profile", cfg.optString("profile", "android"));
+        hello.put("capabilities", new org.json.JSONArray().put("voice").put("desktop"));
         Wire.send(out, 0, hello.toString().getBytes(StandardCharsets.UTF_8));
-        if (in.readUnsignedByte() != 3 || !"ready".equals(new JSONObject(new String(Wire.body(in), StandardCharsets.UTF_8)).getString("type")))
-            throw new IllegalStateException("Relay did not become ready");
+        if (in.readUnsignedByte() != 3) throw new IllegalStateException("Relay did not become ready");
+        JSONObject ready = new JSONObject(new String(Wire.body(in), StandardCharsets.UTF_8));
+        if ("OTHER_DEVICE_RESPONDED".equals(ready.optString("status"))) {
+            UiBridge.update(ready);
+            closeSocket(socket);
+            return;
+        }
+        if (!"ready".equals(ready.optString("type"))
+                || !"xiaohe-device-v2".equals(ready.optString("protocol")))
+            throw new IllegalStateException("Relay protocol negotiation failed");
         android.util.Log.i("XiaoheTurn","relay_ready elapsed_ms="+(SystemClock.elapsedRealtime()-connectedAt));
         } catch(Exception e) {closeSocket(socket);throw e;}
         if(!SessionControl.enabled){closeSocket(socket);return;}
@@ -206,11 +227,11 @@ public final class AudioEndpoint {
             long deadline = seconds==0?Long.MAX_VALUE:SystemClock.elapsedRealtime() + seconds * 1000L;
             short[] pcm = new short[640];
             double previousInput=0,previousOutput=0,alpha=Math.exp(-2*Math.PI*60/16000);
-            final double keywordGain=DeviceProfile.speakerMicrophone(PcmPlayer.appContext)?12:1.5;
+            final double keywordGain=DeviceProfile.speakerMicrodevice(PcmPlayer.appContext)?12:1.5;
             long lastInterrupt=-5000,lastMicDraw=-1000;boolean lastBusy=false;
             final local.xiaohe.relay.MicrophoneMeter micMeter=new local.xiaohe.relay.MicrophoneMeter();
             VoiceTurnPolicy.Prefix pendingAudio=new VoiceTurnPolicy.Prefix(1200);
-            boolean cuePending=(spokenWake||!local.xiaohe.relay.DeviceProfile.isLx04(PcmPlayer.appContext))
+            boolean cuePending=(spokenWake||!local.xiaohe.relay.DeviceProfile.isSpeakerMode(PcmPlayer.appContext))
                     &&WakePrompt.mayPlayAtWake(PcmPlayer.appContext);
             VoiceTurnPolicy.WakeWindow lead=cuePending?new VoiceTurnPolicy.WakeWindow(8):null;
             long leadUntil=SystemClock.elapsedRealtime()+LocalBarge.LEAD_MS;

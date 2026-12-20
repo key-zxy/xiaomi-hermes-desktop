@@ -27,13 +27,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * A single lane owns all AudioRecords. LX04 runs its original local wake listener.
+ * A single lane owns all AudioRecords. HardwareProfile runs its original local wake listener.
  * The general Android edition binds a visible-Activity microphone service for an explicit
- * tap or an opted-in, on-device wake word. No phone mic starts from boot, intents or a sticky restart.
+ * tap or an opted-in, on-device wake word. No device mic starts from boot, intents or a sticky restart.
  */
 public final class VoiceService extends Service {
     static final ExecutorService lane = Executors.newSingleThreadExecutor();
-    private static final PhoneVoiceGate<PhoneBinding> phone = new PhoneVoiceGate<>();
+    private static final DeviceVoiceGate<DeviceBinding> device = new DeviceVoiceGate<>();
     // Main thread only: don't retry a bad model/sensor every time the foreground changes.
     // Re-save different rules or turn wake off/on in Settings to clear a failed opt-in.
     private static ForegroundWakeOptions failedWake;
@@ -52,7 +52,7 @@ public final class VoiceService extends Service {
     }
 
     private static boolean frontmost(Activity a) {
-        if (!(a instanceof FaceActivity) || !visible(a) || !((FaceActivity)a).phoneVoiceFrontmost()) return false;
+        if (!(a instanceof FaceActivity) || !visible(a) || !((FaceActivity)a).deviceVoiceFrontmost()) return false;
         PowerManager power = a.getSystemService(PowerManager.class);
         android.app.KeyguardManager lock = a.getSystemService(android.app.KeyguardManager.class);
         return power != null && power.isInteractive() && (lock == null || !lock.isDeviceLocked());
@@ -62,30 +62,30 @@ public final class VoiceService extends Service {
     }
     private static ForegroundWakeOptions wanted(Context c) {
         SharedPreferences pref = prefs(c);
-        return pref.getBoolean("phone_wake_enabled", false)
-            ? new ForegroundWakeOptions(pref.getString("phone_wake_phrase", PhoneWakeSettings.DEFAULT_PHRASE),
-                                        pref.getString("phone_wake_pinyin", ""))
+        return pref.getBoolean("device_wake_enabled", false)
+            ? new ForegroundWakeOptions(pref.getString("device_wake_phrase", WakeSettings.DEFAULT_PHRASE),
+                                        pref.getString("device_wake_pinyin", ""))
             : null;
     }
 
-    /** Reconcile phone consent/visibility. Without opt-in this never opens the phone mic. */
+    /** Reconcile device consent/visibility. Without opt-in this never opens the device mic. */
     static void sync(Context c) {
-        if (!DeviceProfile.isLx04(c)) {
-            PhoneBinding b = phone.current();
-            if (b != null && !runnable(c)) { finishPhone(b); b = null; }
+        if (!DeviceProfile.isSpeakerMode(c)) {
+            DeviceBinding b = device.current();
+            if (b != null && !runnable(c)) { finishDevice(b); b = null; }
             if (!(c instanceof FaceActivity)) return;
             Activity a = (Activity)c;
             ForegroundWakeOptions requested = wanted(c);
             if (failedWake != null && !failedWake.equals(requested)) failedWake = null;
             boolean front = frontmost(a), valid = runnable(c), mic = hasMic(c);
-            boolean supported = requested != null && front && valid && mic && PhoneWakeSettings.isSupported(c);
+            boolean supported = requested != null && front && valid && mic && WakeSettings.isSupported(c);
             ForegroundWakeOptions choice = ForegroundWakeOptions.allows(requested != null, front, valid, mic, supported)
                 && !requested.equals(failedWake) ? requested : null;
             if (b != null && (b.owner != a || !front || (b.wake != null && !b.wake.equals(choice)))) {
-                finishPhone(b);
+                finishDevice(b);
                 b = null;
             }
-            if (b == null && choice != null) bindPhone(a, choice);
+            if (b == null && choice != null) bindDevice(a, choice);
             return;
         }
         Intent i = new Intent(c, VoiceService.class);
@@ -95,24 +95,24 @@ public final class VoiceService extends Service {
 
     /** A visible tap works even without keyword assets or an opted-in idle recognizer. */
     static boolean tap(Activity owner) {
-        if (DeviceProfile.isLx04(owner)) {
+        if (DeviceProfile.isSpeakerMode(owner)) {
             if (!visible(owner) || !runnable(owner)) return false;
             control("wake");
             return true;
         }
         if (!frontmost(owner) || !runnable(owner) || !hasMic(owner)) return false;
-        PhoneBinding b = phone.current();
+        DeviceBinding b = device.current();
         if (b != null && b.owner == owner) {
             if (b.wake != null && b.touch.request()) control("wake");
             // Repeated taps during a pending binding do not create parallel recorders.
             return true;
         }
-        return bindPhone(owner, null);
+        return bindDevice(owner, null);
     }
 
-    private static boolean bindPhone(Activity owner, ForegroundWakeOptions wake) {
-        PhoneBinding b = new PhoneBinding(owner, wake);
-        if (!phone.acquire(b, frontmost(owner), config(owner).isFile(), permitted(owner),
+    private static boolean bindDevice(Activity owner, ForegroundWakeOptions wake) {
+        DeviceBinding b = new DeviceBinding(owner, wake);
+        if (!device.acquire(b, frontmost(owner), config(owner).isFile(), permitted(owner),
                            prefs(owner).getBoolean("mute", false), hasMic(owner))) return false;
         try {
             // Main-thread binding from the visible Activity, not a background FGS start.
@@ -127,11 +127,11 @@ public final class VoiceService extends Service {
 
     /** Leave, lock or open another app. Invalidate even an unfinished model load/binder callback. */
     static void onUiHidden(Activity owner) {
-        if (DeviceProfile.isLx04(owner)) return;
-        PhoneBinding b = phone.current();
-        if (b != null && b.owner == owner) finishPhone(b);
+        if (DeviceProfile.isSpeakerMode(owner)) return;
+        DeviceBinding b = device.current();
+        if (b != null && b.owner == owner) finishDevice(b);
     }
-    private static void finishPhone(PhoneBinding b) {
+    private static void finishDevice(DeviceBinding b) {
         if (!b.close()) return;
         FaceBus.voiceFinished();
         FaceBus.local("standby");
@@ -144,11 +144,11 @@ public final class VoiceService extends Service {
         } catch (ReflectiveOperationException e) { log("tap_end", e); }
         // The worker can finish a moment before the queued idle frame reaches the UI.
         if (FaceBus.activeVoice != 0) return true;
-        if (!DeviceProfile.isLx04(owner)) {
-            PhoneBinding b = phone.current();
+        if (!DeviceProfile.isSpeakerMode(owner)) {
+            DeviceBinding b = device.current();
             if (b != null && b.owner == owner) {
                 if (b.wake != null) return b.touch.takeUnsubmitted();
-                finishPhone(b);
+                finishDevice(b);
                 sync(owner); // restore the opt-in idle listener after cancelling a pending tap binding
                 return true;
             }
@@ -179,15 +179,15 @@ public final class VoiceService extends Service {
     }
 
     /** Binding/FGS transitions run on main; only the audio lane enters WakeEndpoint. */
-    private static final class PhoneBinding implements ServiceConnection {
+    private static final class DeviceBinding implements ServiceConnection {
         final Activity owner;
         final ForegroundWakeOptions wake; // null = explicit one-turn mode
         final ForegroundWakeTap touch = new ForegroundWakeTap();
         boolean bound;
         VoiceService service;
-        PhoneBinding(Activity owner, ForegroundWakeOptions wake) { this.owner = owner; this.wake = wake; }
+        DeviceBinding(Activity owner, ForegroundWakeOptions wake) { this.owner = owner; this.wake = wake; }
         @Override public void onServiceConnected(ComponentName n, IBinder binder) {
-            if (!phone.owns(this) || !frontmost(owner) || !runnable(owner)) {
+            if (!device.owns(this) || !frontmost(owner) || !runnable(owner)) {
                 close(); return;
             }
             if (!(binder instanceof VoiceBinder)) {
@@ -196,7 +196,7 @@ public final class VoiceService extends Service {
             service = ((VoiceBinder)binder).service();
             try {
                 service.promote(false, wake != null);
-                service.startPhoneSession(this);
+                service.startDeviceSession(this);
             } catch (RuntimeException e) {
                 finished(e);
             }
@@ -208,11 +208,11 @@ public final class VoiceService extends Service {
         // An explicit gesture while preparing may fall back only if it wasn't delivered to
         // the keyword loop. Never silently repeat a question after capture/network may start.
         void finished(Throwable error) {
-            if (!phone.owns(this)) return;
+            if (!device.owns(this)) return;
             boolean front = frontmost(owner);
             boolean unsubmittedTap = wake != null && touch.takeUnsubmitted();
             if (error != null) {
-                log(wake == null ? "phone_turn" : "phone_keyword", error);
+                log(wake == null ? "device_turn" : "device_keyword", error);
                 if (wake != null && front) failedWake = wake;
             }
             close();
@@ -235,7 +235,7 @@ public final class VoiceService extends Service {
             }
         }
         boolean close() {
-            if (!phone.release(this)) return false;
+            if (!device.release(this)) return false;
             touch.cancel();
             if (service != null) {
                 stopWorker(); // closes active network IO; the lane releases the AudioRecord
@@ -253,7 +253,7 @@ public final class VoiceService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        if (DeviceProfile.isLx04(this)) promote(true, true);
+        if (DeviceProfile.isSpeakerMode(this)) promote(true, true);
     }
 
     private void promote(boolean speaker, boolean wake) {
@@ -274,8 +274,8 @@ public final class VoiceService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        // Phone sessions are bound from the visible Activity. An intent/restart can never create one.
-        if (!DeviceProfile.isLx04(this) || !runnable(this)) { stopSelf(id); return START_NOT_STICKY; }
+        // Device sessions are bound from the visible Activity. An intent/restart can never create one.
+        if (!DeviceProfile.isSpeakerMode(this) || !runnable(this)) { stopSelf(id); return START_NOT_STICKY; }
         if (!queued) {
             queued = true; live = true;
             wl = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "xiaohe:localwake");
@@ -290,23 +290,23 @@ public final class VoiceService extends Service {
         Class.forName("SessionControl").getMethod("start").invoke(null);
     }
 
-    private void startPhoneSession(PhoneBinding ticket) {
+    private void startDeviceSession(DeviceBinding ticket) {
         lane.execute(() -> {
             Throwable error = null;
             try {
-                if (!phone.owns(ticket) || !runnable(this)) return;
+                if (!device.owns(ticket) || !runnable(this)) return;
                 String model = ticket.wake == null ? null
-                    : PhoneWakeSettings.prepare(this, ticket.wake.phrase, ticket.wake.pinyin);
-                if (!phone.owns(ticket) || !runnable(this)) return;
+                    : WakeSettings.prepare(this, ticket.wake.phrase, ticket.wake.pinyin);
+                if (!device.owns(ticket) || !runnable(this)) return;
                 initializeAudio(); // clears the process-local command slot before handing it any queued tap
-                if (!phone.owns(ticket) || !runnable(this)) { stopWorker(); return; }
+                if (!device.owns(ticket) || !runnable(this)) { stopWorker(); return; }
                 String configuration = config(this).getAbsolutePath();
                 Class<?> endpoint = Class.forName("WakeEndpoint");
                 if (ticket.wake == null) {
                     endpoint.getMethod("runTap", String.class).invoke(null, configuration);
                 } else {
-                    if (ticket.touch.arm() && phone.owns(ticket)) control("wake");
-                    if (phone.owns(ticket)) endpoint.getMethod("runKeyword", String.class, String.class)
+                    if (ticket.touch.arm() && device.owns(ticket)) control("wake");
+                    if (device.owns(ticket)) endpoint.getMethod("runKeyword", String.class, String.class)
                             .invoke(null, model, configuration);
                 }
             } catch (Exception | LinkageError e) {
@@ -359,13 +359,13 @@ public final class VoiceService extends Service {
             return b.read() == -1;
         }
     }
-    @Override public IBinder onBind(Intent intent) { return DeviceProfile.isLx04(this) ? null : new VoiceBinder(); }
+    @Override public IBinder onBind(Intent intent) { return DeviceProfile.isSpeakerMode(this) ? null : new VoiceBinder(); }
     @Override public void onDestroy() {
-        if (DeviceProfile.isLx04(this)) {
+        if (DeviceProfile.isSpeakerMode(this)) {
             live = false; stopWorker();
             if (wl != null && wl.isHeld()) wl.release();
         } else {
-            PhoneBinding b = phone.current();
+            DeviceBinding b = device.current();
             if (b != null && b.service == this) b.close();
         }
         super.onDestroy();

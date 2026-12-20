@@ -12,7 +12,7 @@ public class ConversationRimTest {
   for(String s:new String[]{"waking","listening","thinking","speaking"}){
    ok(ConversationRim.visible(42,false,s),s+" during active turn");
    ok(!ConversationRim.visible(0,false,s),s+" after true end / stale bus");
-   ok(!ConversationRim.visible(42,true,s),s+" with microphone muted");
+   ok(!ConversationRim.visible(42,true,s),s+" with microdevice muted");
   }
   for(String s:new String[]{"standby","offline","muted","unrecognized","",null})
    ok(!ConversationRim.visible(42,false,s),"silent state hides immediately: "+s);

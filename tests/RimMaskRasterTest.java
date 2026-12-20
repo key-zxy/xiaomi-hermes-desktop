@@ -34,7 +34,7 @@ public class RimMaskRasterTest {
     }
    }
   }
-  RimMaskRaster phone=RimMaskRaster.fit(1200,2670);
-  System.out.println(checks+" rim raster checks; 1200x2670: "+phone.maskW+"x"+phone.maskH+" texels per plane");
+  RimMaskRaster device=RimMaskRaster.fit(1200,2670);
+  System.out.println(checks+" rim raster checks; 1200x2670: "+device.maskW+"x"+device.maskH+" texels per plane");
  }
 }

@@ -53,7 +53,7 @@ public final class PortableTurnTest {
     if(keywordFailure){
      waitFor(()->WakeEndpoint.tapOnly,"unsupported native recognizer downgraded");
      Thread.sleep(135);
-     ok(AudioRecord.created==0,"standby doesn't keep microphone open");SessionControl.request("wake");
+     ok(AudioRecord.created==0,"standby doesn't keep microdevice open");SessionControl.request("wake");
     }
     try(Socket s=ss.accept()){
      s.setSoTimeout(4000);DataInputStream in=new DataInputStream(s.getInputStream());DataOutputStream out=new DataOutputStream(s.getOutputStream());

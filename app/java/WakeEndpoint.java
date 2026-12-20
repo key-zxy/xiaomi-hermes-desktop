@@ -1,4 +1,4 @@
-/* LX04 gain/channel and keyword loop adapted from if-lensman/xiaoai-voice-bridge v0.1.0 (MIT). */
+/* Generic profile-driven gain/channel and keyword loop. */
 import android.os.SystemClock;
 import android.util.Log;
 import local.xiaohe.relay.DeviceProfile;
@@ -16,7 +16,7 @@ public final class WakeEndpoint {
   }
   return false;
  }
- private static boolean speaker() { return DeviceProfile.speakerMicrophone(PcmPlayer.appContext); }
+ private static boolean speaker() { return DeviceProfile.speakerMicrodevice(PcmPlayer.appContext); }
  private static boolean safe() {
   return WakePrompt.safeToCapture(()->SessionControl.enabled) && SessionControl.enabled;
  }
@@ -37,7 +37,7 @@ public final class WakeEndpoint {
    throw new IllegalStateException("Pending microphone queue did not clear");
   }
   if(!SessionControl.enabled || "end".equals(SessionControl.poll()))return;
-  if(!cap.recording())throw new IllegalStateException("Microphone is not recording after wake");
+  if(!cap.recording())throw new IllegalStateException("Microdevice is not recording after wake");
   FaceBus.captureReady();
   Log.i("XiaoheTurn","opening=direct capture_ready_ms="+(SystemClock.elapsedRealtime()-openedAt));
   AudioEndpoint.session(cfg,cap,null,spoken);
@@ -62,7 +62,7 @@ public final class WakeEndpoint {
   PcmPlayer.context();
   try(KwsEngine engine=recognizer(model)) {
    if(engine!=null){runRecognizing(engine,config);return;}
-   // Fallback for the classic long-lived service only; phones stay tap-only
+   // If the selected wake profile is unavailable, stay tap-only rather than guess hardware.
    // if their strict, visible listener cannot load its optional native model.
    tapOnly=true;
    while(SessionControl.enabled) {

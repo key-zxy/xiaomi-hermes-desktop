@@ -17,17 +17,17 @@ public final class FaceActivity extends Activity {
 
  private static final int PICK_WAKE_RESPONSE=171,PICK_HOME=172;
  private LinearLayout tabStrip;
- private DesktopPagePlan phonePlan;
- private DesktopPagesEditor phoneEditor;
- private PhoneMcpClient phoneMcp;
- private static final String PHONE_BRIGHTNESS="phone_window_brightness";
+ private DesktopPagePlan devicePlan;
+ private DesktopPagesEditor deviceEditor;
+ private DeviceMcpClient deviceMcp;
+ private static final String DEVICE_BRIGHTNESS="device_window_brightness";
  private int activeRenderer=PageRoute.NONE;
- private final java.util.Map<Integer,PhonePageHost> phoneHosts=new java.util.HashMap<>();
- private Runnable flushPhoneConnection;
+ private final java.util.Map<Integer,DevicePageHost> deviceHosts=new java.util.HashMap<>();
+ private Runnable flushDeviceConnection;
  private int edgeLeft,edgeRight,edgeTop,edgeBottom,keyboard;
  private TextView homeStatus;
  private boolean pendingVoiceTap;
- private boolean speaker(){return DeviceProfile.isLx04(this);}
+ private boolean speaker(){return DeviceProfile.isSpeakerMode(this);}
  private boolean configured(){return new File(getFilesDir(),"service-config.json").isFile();}
  private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
  private android.os.CancellationSignal promptImport;
@@ -75,7 +75,7 @@ public final class FaceActivity extends Activity {
  }
  void immersive(){
   if(speaker()){getWindow().getDecorView().setSystemUiVisibility(5894);return;}
-  // PhoneWindow.getInsetsController dereferences mDecor. A cold launch can reach
+  // DeviceWindow.getInsetsController dereferences mDecor. A cold launch can reach
   // here before mDecor exists, so use the attached content view's controller.
   if(!ready)return;
   View content=findViewById(android.R.id.content);
@@ -104,8 +104,8 @@ public final class FaceActivity extends Activity {
  deck=new FrameLayout(this);deck.setBackgroundColor(BG);
  route=new PageRoute(PageRoute.startupPage(VoiceService.prefs(this).getInt("start_page",2)));
  if(!speaker()){
-  phonePlan=DesktopPageStore.read(VoiceService.prefs(this));phoneMcp=new PhoneMcpClient(this);
-  route.replace(phonePlan.order());route.manual(phonePlan.start);
+  devicePlan=DesktopPageStore.read(VoiceService.prefs(this));deviceMcp=new DeviceMcpClient(this);
+  route.replace(devicePlan.order());route.manual(devicePlan.start);
  }
  if(s!=null&&s.getLong("voice_process",0)==FaceBus.PROCESS_ID)route.restore(s.getInt("shown_page",route.current),s.getInt("voice_origin",PageRoute.NONE),s.getLong("voice_session",0));
  dashboard=new Dashboard(this,main,this::manualPage);
@@ -134,7 +134,7 @@ public final class FaceActivity extends Activity {
    edgeRight=cutout==null?0:cutout.getSafeInsetRight();
    edgeBottom=cutout==null?0:cutout.getSafeInsetBottom();
    keyboard=Build.VERSION.SDK_INT>=30?insets.getInsets(WindowInsets.Type.ime()).bottom:0;
-   applyPhoneInsets();
+   applyDeviceInsets();
    return Build.VERSION.SDK_INT>=30?WindowInsets.CONSUMED:insets.consumeSystemWindowInsets();
   });
  }
@@ -150,7 +150,7 @@ public final class FaceActivity extends Activity {
  web.setFocusable(true);web.setOnClickListener(v->activateFace());web.setOnLongClickListener(v->{settings();return true;});
  web.setOnTouchListener((v,e)->{if(route.current==PageRoute.FACE&&!drawerOpen())gestures.onTouchEvent(e);return true;});
  }
- private void applyPhoneInsets(){
+ private void applyDeviceInsets(){
   if(tabStrip==null)return;
   // Only interactive content dodges the camera hole and IME. The artwork and rim stay full bleed.
   for(int i=0;i<deck.getChildCount();i++){
@@ -179,11 +179,11 @@ public final class FaceActivity extends Activity {
   if(route.current!=PageRoute.FACE||pageChanging||drawerOpen())return;
   if(drawer==null){drawer=new AppDrawer(this,main,()->hideDrawer(true));deck.addView(drawer,new FrameLayout.LayoutParams(-1,-1));}
   facePage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-  swipe.cancel();drawerPull.cancel();web.running(false);drawer.reveal();applyPhoneInsets();if(!speaker())VoiceService.sync(this);
+  swipe.cancel();drawerPull.cancel();web.running(false);drawer.reveal();applyDeviceInsets();if(!speaker())VoiceService.sync(this);
  }
  private void hideDrawer(boolean animate){
   if(!drawerOpen())return;
-  drawer.hide(animate);applyPhoneInsets();facePage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+  drawer.hide(animate);applyDeviceInsets();facePage.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
   if(drawerPull!=null)drawerPull.cancel();if(web!=null)web.running(resumed&&shown==PageRoute.FACE);if(!speaker())VoiceService.sync(this);
  }
  int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -239,7 +239,7 @@ public final class FaceActivity extends Activity {
  private void manualPage(int page){if(page!=PageRoute.FACE)pendingVoiceTap=false;route.manual(page);renderPage(true);}
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);
   if(!speaker()&&route!=null&&Intent.ACTION_MAIN.equals(intent.getAction())&&intent.hasCategory(Intent.CATEGORY_HOME)){
-   hideDrawer(false);int home=FaceBus.activeVoice!=0?PageRoute.FACE:phonePlan.start;
+   hideDrawer(false);int home=FaceBus.activeVoice!=0?PageRoute.FACE:devicePlan.start;
    manualPage(home);
   }
  }
@@ -251,8 +251,8 @@ public final class FaceActivity extends Activity {
    return configPage;
   }
   if(!speaker()){
-   PhonePageHost host=phoneHosts.get(id);
-   if(host==null){host=new PhonePageHost(this,main,phonePlan.get(id));phoneHosts.put(id,host);}
+   DevicePageHost host=deviceHosts.get(id);
+   if(host==null){host=new DevicePageHost(this,main,devicePlan.get(id));deviceHosts.put(id,host);}
    return host.view;
   }
   if(id==PageRoute.DEVICE)return dashboard.device();
@@ -263,79 +263,79 @@ public final class FaceActivity extends Activity {
  private void showRenderer(int next){
   if(speaker()){dashboard.show(next);return;}
   if(activeRenderer==next)return;
-  PhonePageHost former=phoneHosts.get(activeRenderer);if(former!=null)former.visible(false);
+  DevicePageHost former=deviceHosts.get(activeRenderer);if(former!=null)former.visible(false);
   activeRenderer=next;
-  PhonePageHost active=phoneHosts.get(next);if(active!=null)active.visible(true);
+  DevicePageHost active=deviceHosts.get(next);if(active!=null)active.visible(true);
  }
- private void disposePhonePages(){
-  for(PhonePageHost h:phoneHosts.values()){h.destroy();if(h.view.getParent()==deck)deck.removeView(h.view);}
-  phoneHosts.clear();activeRenderer=PageRoute.NONE;
+ private void disposeDevicePages(){
+  for(DevicePageHost h:deviceHosts.values()){h.destroy();if(h.view.getParent()==deck)deck.removeView(h.view);}
+  deviceHosts.clear();activeRenderer=PageRoute.NONE;
  }
  private void pagesEdited(){
-  DesktopPageStore.save(VoiceService.prefs(this),phonePlan);
-  route.replace(phonePlan.order());
+  DesktopPageStore.save(VoiceService.prefs(this),devicePlan);
+  route.replace(devicePlan.order());
   if(shown!=PageRoute.FACE&&shown!=PageRoute.CONFIG){
-   resetAnimation();disposePhonePages();visiblePage=null;shown=PageRoute.NONE;renderPage(false);
-  }else{disposePhonePages();markTab();}
+   resetAnimation();disposeDevicePages();visiblePage=null;shown=PageRoute.NONE;renderPage(false);
+  }else{disposeDevicePages();markTab();}
  }
- boolean phoneMcpVisible(){return !speaker()&&resumed&&ready&&!isFinishing()&&!isDestroyed();}
- boolean phoneVoiceFrontmost(){
-  return phoneMcpVisible()&&hasWindowFocus()&&route!=null&&!drawerOpen()
-      &&SpeakerMicProfile.wakePage(DeviceProfile.lx04Hardware(),route.current);
+ boolean deviceMcpVisible(){return !speaker()&&resumed&&ready&&!isFinishing()&&!isDestroyed();}
+ boolean deviceVoiceFrontmost(){
+  return deviceMcpVisible()&&hasWindowFocus()&&route!=null&&!drawerOpen()
+      &&SpeakerMicProfile.wakePage(DeviceProfile.hardwareCaptureProfile(),route.current);
  }
- private void syncPhoneMcp(){if(phoneMcp!=null)phoneMcp.sync();}
- private void phoneBrightness(){
-  int value=VoiceService.prefs(this).getInt(PHONE_BRIGHTNESS,-1);
+ private void syncDeviceMcp(){if(deviceMcp!=null)deviceMcp.sync();}
+ private void deviceBrightness(){
+  int value=VoiceService.prefs(this).getInt(DEVICE_BRIGHTNESS,-1);
   WindowManager.LayoutParams attrs=getWindow().getAttributes();
   attrs.screenBrightness=value<0?WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE:value/100f;
   getWindow().setAttributes(attrs);
  }
  private JSONObject readMcpSettings()throws JSONException{
   SharedPreferences p=VoiceService.prefs(this);
-  int brightness=p.getInt(PHONE_BRIGHTNESS,-1);
+  int brightness=p.getInt(DEVICE_BRIGHTNESS,-1);
   android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
   int max=audio!=null?audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC):0;
   int media=max>0?Math.round(100f*audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)/max):-1;
   return new JSONObject().put("window_brightness_percent",brightness<0?JSONObject.NULL:brightness)
    .put("media_volume_percent",media<0?JSONObject.NULL:media).put("microphone_muted",p.getBoolean("mute",false))
    .put("play_wake_response",p.getBoolean("play_wake_response",true)).put("wake_audio_configured",WakePrompt.configured(this))
-   .put("conversation_active",FaceBus.activeVoice!=0).put("startup_page_id",phonePlan.start);
+   .put("conversation_active",FaceBus.activeVoice!=0).put("startup_page_id",devicePlan.start);
  }
- JSONObject phoneMcpRequest(JSONObject request)throws JSONException{
+ JSONObject deviceMcpRequest(JSONObject request)throws JSONException{
   String op=request.optString("op","");
-  JSONObject args=request.optJSONObject("args");if(args==null)throw PhonePageCommands.invalid("invalid_args");
-  if("ping".equals(op)){PhonePageCommands.fields(args);return new JSONObject();}
-  if(PhonePageCommands.accepts(op)){
-   JSONObject result=PhonePageCommands.mutate(phonePlan,op,args);
-   if(!"list_pages".equals(op)){pagesEdited();if(phoneEditor!=null)phoneEditor.refresh();}
+  JSONObject args=request.optJSONObject("args");if(args==null)throw DevicePageCommands.invalid("invalid_args");
+  if("ping".equals(op)){DevicePageCommands.fields(args);return new JSONObject();}
+  if(DevicePageCommands.accepts(op)){
+   JSONObject result=DevicePageCommands.mutate(devicePlan,op,args);
+   if(!"list_pages".equals(op)){pagesEdited();if(deviceEditor!=null)deviceEditor.refresh();}
    return result;
   }
-  if("list_weather_cities".equals(op)){PhonePageCommands.fields(args);return new JSONObject().put("cities",new JSONArray(java.util.Arrays.asList(Weather.CITIES)));}
-  if("get_settings".equals(op)){PhonePageCommands.fields(args);return readMcpSettings();}
+  if("list_weather_cities".equals(op)){DevicePageCommands.fields(args);return new JSONObject().put("cities",new JSONArray(java.util.Arrays.asList(Weather.CITIES)));}
+  if("get_settings".equals(op)){DevicePageCommands.fields(args);return readMcpSettings();}
   if("end_conversation".equals(op)){
-   PhonePageCommands.fields(args);boolean active=FaceBus.activeVoice!=0;
+   DevicePageCommands.fields(args);boolean active=FaceBus.activeVoice!=0;
    if(active)VoiceService.control("end");return new JSONObject().put("end_requested",active);
   }
   if("update_settings".equals(op)){
-   PhonePageCommands.fields(args,"play_wake_response","window_brightness_percent","media_volume_percent");
-   Boolean cue=args.has("play_wake_response")?PhonePageCommands.bool(args,"play_wake_response"):null;
+   DevicePageCommands.fields(args,"play_wake_response","window_brightness_percent","media_volume_percent");
+   Boolean cue=args.has("play_wake_response")?DevicePageCommands.bool(args,"play_wake_response"):null;
    Integer bright=args.has("window_brightness_percent")?(args.isNull("window_brightness_percent")?-1:
-      PhonePageCommands.integer(args,"window_brightness_percent",10,100)):null;
-   Integer volume=args.has("media_volume_percent")?PhonePageCommands.integer(args,"media_volume_percent",0,100):null;
+      DevicePageCommands.integer(args,"window_brightness_percent",10,100)):null;
+   Integer volume=args.has("media_volume_percent")?DevicePageCommands.integer(args,"media_volume_percent",0,100):null;
    if(volume!=null){
     android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
-    if(audio==null||audio.isVolumeFixed())throw PhonePageCommands.invalid("volume_unavailable");
+    if(audio==null||audio.isVolumeFixed())throw DevicePageCommands.invalid("volume_unavailable");
     int max=audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
     audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Math.round(volume*max/100f),0);
    }
    SharedPreferences.Editor edits=VoiceService.prefs(this).edit();
    if(cue!=null)edits.putBoolean("play_wake_response",cue);
-   if(bright!=null)edits.putInt(PHONE_BRIGHTNESS,bright);
-   edits.apply();if(bright!=null)phoneBrightness();
+   if(bright!=null)edits.putInt(DEVICE_BRIGHTNESS,bright);
+   edits.apply();if(bright!=null)deviceBrightness();
    if(refreshWakePrompt!=null)refreshWakePrompt.run();
    return readMcpSettings();
   }
-  throw PhonePageCommands.invalid("unknown_op");
+  throw DevicePageCommands.invalid("unknown_op");
  }
  private void resetAnimation(){
   animation++;
@@ -347,11 +347,11 @@ public final class FaceActivity extends Activity {
   if(route.current==shown)return;
   hideDrawer(false);resetAnimation();
   int before=shown;
-  if(before==PageRoute.CONFIG){if(flushPhoneConnection!=null)flushPhoneConnection.run();hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
+  if(before==PageRoute.CONFIG){if(flushDeviceConnection!=null)flushDeviceConnection.run();hideKeyboard();stopPromptPreview();if(refreshWakePrompt!=null)refreshWakePrompt.run();}
   View from=visiblePage,to=pageView(route.current);
   if(to.getParent()==null)deck.addView(to,new FrameLayout.LayoutParams(-1,-1));
   to.bringToFront();to.setVisibility(View.VISIBLE);to.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-  shown=route.current;visiblePage=to;markTab();applyPhoneInsets();
+  shown=route.current;visiblePage=to;markTab();applyDeviceInsets();
   if(shown==PageRoute.CONFIG&&refreshWakePrompt!=null)refreshWakePrompt.run();
   if(shown==PageRoute.FACE)restoreFace();
   web.running(resumed&&shown==PageRoute.FACE);
@@ -485,7 +485,7 @@ public final class FaceActivity extends Activity {
  private LinearLayout settingStack(){
   LinearLayout line=new LinearLayout(this);line.setOrientation(LinearLayout.VERTICAL);return line;
  }
- LinearLayout phoneCard(LinearLayout parent,String title,String eyebrow){
+ LinearLayout deviceCard(LinearLayout parent,String title,String eyebrow){
   GradientDrawable panel=surface(0xff1b1920,18);panel.setStroke(dp(1),0xff302a2c);
   LinearLayout card=settingStack();card.setPadding(dp(15),dp(11),dp(15),dp(11));card.setBackground(panel);
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(card,lp);
@@ -496,7 +496,7 @@ public final class FaceActivity extends Activity {
   LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,-2);row.bottomMargin=dp(7);card.addView(head,row);
   return card;
  }
- private EditText phoneField(LinearLayout owner,String heading,String example,int input){
+ private EditText deviceField(LinearLayout owner,String heading,String example,int input){
   TextView field=label(heading,11,SUB);
   LinearLayout.LayoutParams title=new LinearLayout.LayoutParams(-1,-2);title.topMargin=dp(5);title.bottomMargin=dp(4);owner.addView(field,title);
   EditText edit=new EditText(this);
@@ -508,7 +508,7 @@ public final class FaceActivity extends Activity {
   int id=View.generateViewId();edit.setId(id);field.setLabelFor(id);
   owner.addView(edit,new LinearLayout.LayoutParams(-1,dp(38)));return edit;
  }
- private View createPhoneSettings(){
+ private View createDeviceSettings(){
   LinearLayout page=settingStack();page.setBackgroundColor(BG);page.setFocusableInTouchMode(true);page.setPadding(dp(20),dp(2),dp(20),0);
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
   page.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
@@ -539,7 +539,7 @@ public final class FaceActivity extends Activity {
    all.addView(pile,new ScrollView.LayoutParams(-1,-2));pile.addView(main);pile.addView(side);
   }
   SharedPreferences preferences=VoiceService.prefs(this);
-  LinearLayout network=phoneCard(main,"Hermes 连接","配对");
+  LinearLayout network=deviceCard(main,"Hermes 连接","配对");
   File file=new File(getFilesDir(),"service-config.json");JSONObject initial=new JSONObject();
   if(file.isFile()&&file.length()<=4096){
    try(FileInputStream in=new FileInputStream(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -552,11 +552,11 @@ public final class FaceActivity extends Activity {
   LinearLayout addr=settingStack(),portCol=settingStack();
   addrRow.addView(addr,new LinearLayout.LayoutParams(0,-2,1));
   LinearLayout.LayoutParams portLp=new LinearLayout.LayoutParams(dp(83),-2);portLp.leftMargin=dp(8);addrRow.addView(portCol,portLp);
-  EditText host=phoneField(addr,"服务器地址","局域网 IPv4",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-  EditText port=phoneField(portCol,"端口","18879",InputType.TYPE_CLASS_NUMBER);
+  EditText host=deviceField(addr,"服务器地址","局域网 IPv4",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  EditText port=deviceField(portCol,"端口","18879",InputType.TYPE_CLASS_NUMBER);
   boolean alreadyPaired=!initial.optString("mcp_key","").isEmpty();
   LinearLayout pairing=settingStack();network.addView(pairing);
-  EditText token=phoneField(pairing,"首次配对码","输入 Hermes 提供的配对码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+  EditText token=deviceField(pairing,"首次配对码","输入 Hermes 提供的配对码",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
   Button replacePair=action("重新配对",false);
   LinearLayout.LayoutParams replaceParams=new LinearLayout.LayoutParams(-2,dp(36));replaceParams.topMargin=dp(5);
   network.addView(replacePair,replaceParams);
@@ -565,20 +565,20 @@ public final class FaceActivity extends Activity {
   host.setText(initial.optString("host",""));port.setText(Integer.toString(initial.optInt("port",18879)));
   TextView note=label("配对只做一次。以后只改地址或端口，不用重填配对码。",11,SUB);
   note.setPadding(0,dp(7),0,0);network.addView(note);
-  LinearLayout voice=phoneCard(main,"语音","麦克风");
+  LinearLayout voice=deviceCard(main,"语音","麦克风");
   Switch mic=new Switch(this);mic.setText("麦克风静音");mic.setTextColor(TEXT);mic.setMinHeight(dp(37));
   mic.setChecked(preferences.getBoolean("mute",false));voice.addView(mic);
   mic.setOnCheckedChangeListener((v,checked)->{if(checked!=preferences.getBoolean("mute",false))mute();});
   voice.addView(label("轻触小赫对话，离开后停止收音。",11,SUB));
   wakePromptSettings(voice,mic);
-  phoneWakeCard(main,preferences);
-  phoneEditor=new DesktopPagesEditor(this,side,phonePlan,this::pagesEdited);
-  String legacyKey=preferences.getBoolean(PhoneMcpClient.ENABLED,false)?preferences.getString(PhoneMcpClient.KEY,""):"";
+  deviceWakeCard(main,preferences);
+  deviceEditor=new DesktopPagesEditor(this,side,devicePlan,this::pagesEdited);
+  String legacyKey=preferences.getBoolean(DeviceMcpClient.ENABLED,false)?preferences.getString(DeviceMcpClient.KEY,""):"";
   String[] active={initial.optString("host",""),Integer.toString(initial.optInt("port",18879)),initial.optString("token",""),initial.optString("mcp_key",legacyKey)};
   Runnable apply=()->{
    String entered=token.getText().toString();
-   PhonePairing pair=PhonePairing.resolve(entered,active[2],active[3]);
-   PhoneConnectionDraft checked=pair==null?null:PhoneConnectionDraft.checked(host.getText().toString(),port.getText().toString(),pair.voice,"");
+   DevicePairing pair=DevicePairing.resolve(entered,active[2],active[3]);
+   DeviceConnectionDraft checked=pair==null?null:DeviceConnectionDraft.checked(host.getText().toString(),port.getText().toString(),pair.voice,"");
    if(checked==null){state.setText(active[0].isEmpty()?"填齐地址、端口和配对码后生效":"填写完整配置后生效 · 当前连接未变");return;}
    if(checked.host.equals(active[0])&&Integer.toString(checked.port).equals(active[1])&&checked.token.equals(active[2])&&pair.control.equals(active[3])){
     state.setText("配置已生效");return;
@@ -593,10 +593,10 @@ public final class FaceActivity extends Activity {
      hideKeyboard();pairing.setVisibility(View.GONE);replacePair.setVisibility(View.VISIBLE);
      token.setText("");
     }
-    syncPhoneMcp();
+    syncDeviceMcp();
    }catch(Exception error){state.setText("未能应用 · 当前配置未变");}
   };
-  flushPhoneConnection=()->{mainHandler().removeCallbacks(apply);apply.run();};
+  flushDeviceConnection=()->{mainHandler().removeCallbacks(apply);apply.run();};
   android.text.TextWatcher watcher=new android.text.TextWatcher(){
    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
    public void onTextChanged(CharSequence s,int start,int before,int count){}
@@ -607,23 +607,23 @@ public final class FaceActivity extends Activity {
   for(EditText field:new EditText[]{host,port,token})field.addTextChangedListener(watcher);
   return page;
  }
- private void phoneWakeCard(LinearLayout root,SharedPreferences prefs){
-  LinearLayout card=phoneCard(root,"本地语音唤醒","仅前台");
+ private void deviceWakeCard(LinearLayout root,SharedPreferences prefs){
+  LinearLayout card=deviceCard(root,"本地语音唤醒","仅前台");
   Switch wake=new Switch(this);wake.setText("启用自定义唤醒词");wake.setTextColor(TEXT);card.addView(wake);
-  boolean supported=PhoneWakeSettings.isSupported(this);
-  wake.setEnabled(supported);wake.setChecked(supported&&prefs.getBoolean("phone_wake_enabled",false));
-  TextView state=label(supported?(DeviceProfile.lx04Hardware()?"小赫、时间或设备页可唤醒；离开桌面后停止。":"小赫页可见时才会监听。离开即停止。"):"此安装包或设备没有本地唤醒模型，仍可点按对话。",11,SUB);
+  boolean supported=WakeSettings.isSupported(this);
+  wake.setEnabled(supported);wake.setChecked(supported&&prefs.getBoolean("device_wake_enabled",false));
+  TextView state=label(supported?(DeviceProfile.hardwareCaptureProfile()?"小赫、时间或设备页可唤醒；离开桌面后停止。":"小赫页可见时才会监听。离开即停止。"):"此安装包或设备没有本地唤醒模型，仍可点按对话。",11,SUB);
   card.addView(state);
   if(!supported)return;
-  EditText phrase=phoneField(card,"唤醒词","小赫小赫",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-  phrase.setText(prefs.getString("phone_wake_phrase",PhoneWakeSettings.DEFAULT_PHRASE));
-  EditText pinyin=phoneField(card,"拼音覆盖（可选）","如 xiao3 he4 xiao3 he4",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-  pinyin.setText(prefs.getString("phone_wake_pinyin",""));
+  EditText phrase=deviceField(card,"唤醒词","小赫小赫",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  phrase.setText(prefs.getString("device_wake_phrase",WakeSettings.DEFAULT_PHRASE));
+  EditText pinyin=deviceField(card,"拼音覆盖（可选）","如 xiao3 he4 xiao3 he4",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+  pinyin.setText(prefs.getString("device_wake_pinyin",""));
   Runnable accept=()->{
    String words=phrase.getText().toString().trim(),override=pinyin.getText().toString().trim();
    try{
-    PhoneWakeSettings.validate(this,words,override);
-    prefs.edit().putString("phone_wake_phrase",words).putString("phone_wake_pinyin",override).apply();
+    WakeSettings.validate(this,words,override);
+    prefs.edit().putString("device_wake_phrase",words).putString("device_wake_pinyin",override).apply();
     state.setText("唤醒词已更新。完成 Hermes 配对并授权麦克风后可用。");VoiceService.sync(this);
    }catch(IllegalArgumentException unsupported){
     state.setText("唤醒词或拼音无效，保留上一条。");
@@ -642,7 +642,7 @@ public final class FaceActivity extends Activity {
   phrase.setOnFocusChangeListener((v,focus)->{if(!focus){main.removeCallbacks(accept);accept.run();}});
   pinyin.setOnFocusChangeListener((v,focus)->{if(!focus){main.removeCallbacks(accept);accept.run();}});
   wake.setOnCheckedChangeListener((v,on)->{
-   prefs.edit().putBoolean("phone_wake_enabled",on).apply();
+   prefs.edit().putBoolean("device_wake_enabled",on).apply();
    state.setText(on?"已启用。完成 Hermes 配对并授权麦克风后，在小赫页监听。":"已关闭，仍可点按对话。");
    if(on&&!VoiceService.permitted(this))permit();
    VoiceService.sync(this);
@@ -650,7 +650,7 @@ public final class FaceActivity extends Activity {
  }
  private Handler mainHandler(){return main;}
  private View createConfigPage(){
-  if(!speaker())return createPhoneSettings();
+  if(!speaker())return createDeviceSettings();
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(BG);
   page.setFocusableInTouchMode(true);page.setPadding(dp(22),dp(speaker()?8:2),dp(22),dp(speaker()?8:2));
   LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header,new LinearLayout.LayoutParams(-1,-2));
@@ -734,8 +734,8 @@ public final class FaceActivity extends Activity {
   return page;
  }
  void remoteWeatherChanged(){dashboard.changedWeather();}
- @Override protected void onResume(){super.onResume();if(speaker()){RemoteControl.applyBrightness(this);RemoteControl.sync(this);}refreshHomeStatus();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());showRenderer(shown);restoreFace();VoiceService.sync(this);if(!speaker()){phoneBrightness();syncPhoneMcp();maybeTap();}}
- @Override protected void onPause(){resumed=false;if(!speaker()){VoiceService.onUiHidden(this);if(phoneMcp!=null)phoneMcp.stop();}syncRim();if(FaceBus.target==this)FaceBus.target=null;web.running(false);showRenderer(PageRoute.NONE);if(flushPhoneConnection!=null)flushPhoneConnection.run();stopPromptPreview();super.onPause();}
+ @Override protected void onResume(){super.onResume();if(speaker()){RemoteControl.applyBrightness(this);RemoteControl.sync(this);}refreshHomeStatus();resumed=true;FaceBus.target=this;syncVoiceRoute();web.running(shown==PageRoute.FACE&&!drawerOpen());showRenderer(shown);restoreFace();VoiceService.sync(this);if(!speaker()){deviceBrightness();syncDeviceMcp();maybeTap();}}
+ @Override protected void onPause(){resumed=false;if(!speaker()){VoiceService.onUiHidden(this);if(deviceMcp!=null)deviceMcp.stop();}syncRim();if(FaceBus.target==this)FaceBus.target=null;web.running(false);showRenderer(PageRoute.NONE);if(flushDeviceConnection!=null)flushDeviceConnection.run();stopPromptPreview();super.onPause();}
  @Override protected void onStop(){if(!speaker())VoiceService.onUiHidden(this);super.onStop();}
- @Override protected void onDestroy(){ready=false;if(phoneMcp!=null)phoneMcp.stop();if(drawer!=null)drawer.destroy();resetAnimation();disposePhonePages();if(dashboard!=null)dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
+ @Override protected void onDestroy(){ready=false;if(deviceMcp!=null)deviceMcp.stop();if(drawer!=null)drawer.destroy();resetAnimation();disposeDevicePages();if(dashboard!=null)dashboard.destroy();web=null;refreshWakePrompt=null;if(promptImport!=null)promptImport.cancel();stopPromptPreview();super.onDestroy();}
 }

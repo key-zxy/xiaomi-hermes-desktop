@@ -1,34 +1,41 @@
 # 小赫桌面 · Xiaohe Hermes Desktop
 
-**把闲置的 Android 手机、平板或带屏音箱，变成一台能听、能说的 Hermes 桌面助手。** 待机是一双会动的眼睛，唤醒时亮起暖金流光；不聊天时，也可以摆成一台时钟。
+通用 Android 桌面助手：双眼状态动画、Hermes 语音、时钟天气、设备状态和可组合页面。设备差异只由 profile/capabilities 表达，不按厂商或型号自动判断。
 
-[下载 Android APK](https://github.com/key-zxy/xiaohe-hermes-desktop/releases/latest) · [安装与连接](docs/android-preview.md) · [Hermes 桥接插件](https://github.com/key-zxy/xiaohe-hermes-bridge)
+## 下载
 
-![小赫桌面待机实机画面](docs/demo/home.png)
+从 [GitHub Releases](https://github.com/key-zxy/xiaohe-hermes-desktop/releases/latest) 下载通用 ARM APK。Android 8.1+、ARM64/ARMv7 手机、平板和带屏设备使用同一安装包。
 
-## 你可以用它做什么
+## 运行
 
-- **语音对话**：点一下小赫开始，再点结束。ARM 版支持离线唤醒词，可自定义唤醒词和 MP3 回应音。收音、思考、播报用表情、灯光和拾音条区分，双方字幕跟随识别和播放。
-- **桌面摆件**：时钟天气、设备状态可以组合、排序，也能设成默认启动页。左右滑切页，上滑看应用，长按小赫进设置。
-- **Hermes 联动**：选配的桥接插件负责对话模型、语音识别（STT）和合成（TTS），也能通过独立的桌面 MCP 管理小赫页面和设置，不是 Android 整机远控。
+- 左右滑切换小赫、时钟天气、设备和设置页面。
+- 上滑打开应用列表，长按小赫进入设置。
+- 点按或本地唤醒词开始 Hermes Voice Mode 对话。
+- 页面、启动页、唤醒回应 MP3、设备 profile 和音频参数都在本机配置。
 
-| 时钟与天气 | 设备状态 |
-| --- | --- |
-| ![时钟与天气页](docs/demo/clock.png) | ![设备状态页](docs/demo/device.png) |
+## Hermes 接入
 
-以上为 LX04 屏幕截图，不同设备的排版和硬件读数可能不同。
+桥接服务端使用 [xiaohe-hermes-bridge](https://github.com/key-zxy/xiaohe-hermes-bridge)，直接复用 Hermes WebApp Voice Session。多个设备可以共享一个 session，由桥接层仲裁 response lease，只有一个设备回应，其余显示“已有其他设备回应”。
 
-## 三步开始
+## Profile
 
-1. 下载并安装 **xiaohe-hermes-desktop-0.2.0-android-arm.apk**。普通安装不需要刷机或 root。只想用时钟和应用列表，不需要部署 Hermes。
-2. 要对话，在 Linux Hermes 主机上安装 [xiaohe-hermes-bridge](https://github.com/key-zxy/xiaohe-hermes-bridge)，按 [通用 Android 接入说明](docs/android-preview.md) 配置私有局域网中继。在桌面端长按小赫，打开设置并完成连接。
-3. 回到小赫页，允许麦克风，点一下就能说话。也可以在设置里启用离线关键词。喜欢这套布局，再用系统设置把它选为默认桌面，随时可切回原桌面。
+```text
+lx04    双通道采集和专用增益的设备配置示例
+android 普通 Android 手机默认配置
+tablet  Android 平板默认配置
+```
 
-## 兼容性与隐私
+profile 不是代码分支。新增设备只需增加配置、能力清单和必要的唤醒/音频资源，不修改核心协议。
 
-- 主安装包面向 **Android 8.1+、ARM64 / ARMv7**，适用于常见 ARM 手机和平板，也包含 LX04 专用收音适配；不是小米专用桌面。随发布另提供无本地唤醒模型的 **点按版**，可在无对应原生库的设备试用。系统对后台麦克风、默认桌面、传感器的限制因机型而异。
-- 普通手机的离线唤醒仅在小赫页前台使用。LX04 的专用唤醒依赖声音驱动和系统设置；两款桌面不要同时监听。温度等数据只有系统允许访问时才显示。
-- 待机唤醒在设备上识别；进入会话后，音频交给你配置的 Hermes 桥接和语音服务。中继仅放在可信局域网，不要映射到公网。
-- 通用版应用 ID 保持不变；只有同一签名的通用版能够覆盖安装。旧 LX04 专版与通用版可并存，旧配置不会自动迁移。
+## 隐私与权限
 
-开发：[构建与设备差异](docs/android-preview.md) · [桌面 MCP](docs/android-mcp.md) · [第三方许可与来源](NOTICE.md)。
+语音仅发送到你配置的私网桥接服务；不要把桥接端口暴露到公网。应用不包含 Hermes API 密钥、私有配置或签名私钥。桌面 MCP 使用独立派生凭据，只开放设备桌面能力。
+
+## 构建
+
+```powershell
+python tools/wake_assets.py path/to/wake-assets --fetch
+python tools/build.py --profile android --sdk "$env:ANDROID_HOME" --wake-assets path/to/wake-assets --keystore path/to/your-key.p12 --alias your-key
+```
+
+构建入口只有一个通用 profile 参数，不再有型号专用 variant 或旧 APK 导入路径。

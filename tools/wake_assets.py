@@ -70,7 +70,7 @@ def assert_android_16k_arm64(b):
     if not segments:raise ValueError('Sherpa ELF has no LOAD segments')
 
 
-class PhoneAssets:
+class WakeAssets:
     def __init__(self,root):
         self.root=root
         for name,(_,size,h) in LOCKED.items():verify(root/name,size,h)
@@ -95,10 +95,10 @@ class PhoneAssets:
             for dst,(src,size) in MODEL_FILES.items():
                 member=tar.getmember(root+'/'+src)
                 if not member.isfile() or member.size!=size:raise ValueError('Unexpected wake-model file')
-                with tar.extractfile(member) as f:apk.writestr('assets/phone-kws/'+dst,f.read())
-            with tar.extractfile(root+'/README.md') as f:apk.writestr('assets/licenses/phone-kws-model-README.md',f.read())
-        apk.writestr('assets/phone-kws/arm64-v1','1')
-        apk.writestr('assets/phone-kws/arm32-v1','1')
+                with tar.extractfile(member) as f:apk.writestr('assets/wake-model/'+dst,f.read())
+            with tar.extractfile(root+'/README.md') as f:apk.writestr('assets/licenses/wake-model-model-README.md',f.read())
+        apk.writestr('assets/wake-model/arm64-v1','1')
+        apk.writestr('assets/wake-model/arm32-v1','1')
         for f in ['Kotlin-LICENSE.txt','Kotlin-NOTICE.txt']:
             apk.write(self.root/f, 'assets/licenses/'+f)
 
@@ -108,7 +108,7 @@ def main():
     p.add_argument('directory',type=pathlib.Path);p.add_argument('--fetch',action='store_true')
     a=p.parse_args()
     if a.fetch:fetch(a.directory)
-    PhoneAssets(a.directory)
+    WakeAssets(a.directory)
     print('Verified ARMv7/ARM64 Sherpa KWS dependencies from the public pinned sources')
 
 if __name__=='__main__':main()

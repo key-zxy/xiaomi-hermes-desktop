@@ -1,4 +1,4 @@
-/** Process-local touch command tests, no device or microphone needed. */
+/** Process-local touch command tests, no device or microdevice needed. */
 public final class SessionControlTapTest {
     static int count;
     static void check(boolean ok,String why) {

@@ -3,11 +3,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Android-free policy: zero passive starts, visible owner only, stale callbacks never close a later turn. */
-public final class PhoneVoiceGateTest {
+public final class DeviceVoiceGateTest {
     static int count;
     static void ok(boolean result) { ++count; if (!result) throw new AssertionError("check " + count); }
     public static void main(String[] args) throws Exception {
-        PhoneVoiceGate<Object> gate = new PhoneVoiceGate<>();
+        DeviceVoiceGate<Object> gate = new DeviceVoiceGate<>();
         Object a = new Object(), b = new Object();
         for (int flags = 0; flags < 32; ++flags) {
             boolean visible=(flags&1)!=0, configured=(flags&2)!=0, allowed=(flags&4)!=0, muted=(flags&8)!=0, mic=(flags&16)!=0;
@@ -25,8 +25,8 @@ public final class PhoneVoiceGateTest {
         ok(!gate.release(a) && gate.owns(b));
         ok(gate.release(b) && gate.current()==null);
         for(int api=27;api<=36;++api){
-            ok(!PhoneVoiceGate.speakerBoot(false,api));
-            ok(PhoneVoiceGate.speakerBoot(true,api)==(api<30));
+            ok(!DeviceVoiceGate.speakerBoot(false,api));
+            ok(DeviceVoiceGate.speakerBoot(true,api)==(api<30));
         }
         AtomicInteger winners = new AtomicInteger(); CountDownLatch start = new CountDownLatch(1);
         Thread[] stale=new Thread[8];
@@ -35,6 +35,6 @@ public final class PhoneVoiceGateTest {
             if(gate.acquire(new Object(),true,true,true,false,true))winners.incrementAndGet();
         }); stale[i].start(); }
         start.countDown(); for(Thread t:stale)t.join(); ok(winners.get()==1);
-        System.out.println("PhoneVoiceGateTest: "+count+" checks passed");
+        System.out.println("DeviceVoiceGateTest: "+count+" checks passed");
     }
 }
